@@ -221,3 +221,17 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+# secrets
+.env
+
+# raw satellite data (large)
+data/raw/
+*.tif
+*.tiff
+*.jp2
+*.nc
+
+# local junk
+.DS_Store
+.vscode/
+.idea/
