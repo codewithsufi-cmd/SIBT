@@ -1,0 +1,15 @@
+pystac-client
+planetary-computer
+rioxarray
+rasterio
+xarray
+numpy
+pandas
+pyyaml
+sqlalchemy
+opencv-python-headless
+scipy
+scikit-learn
+pillow
+pyproj
+shapely

@@ -1,0 +1,48 @@
+# Configuration for Sentinel-2 L2A land transformation pipeline
+# AOIs are ~5x5 km bounding boxes in WGS84 [min_lon, min_lat, max_lon, max_lat].
+# Same-season dry-weather windows are chosen to minimize cloud and phenology bias.
+
+settings:
+  grid_resolution_m: 10
+  max_cloud_cover_search: 30
+  min_change_area_ha: 0.5
+  pixel_area_ha: 0.01
+  registration_shift_threshold_px: 0.5
+  registration_max_valid_shift_px: 15.0
+  validation_total_points: 60
+  random_seed: 42
+  # Sentinel-2 SCL classes treated as invalid/masked:
+  # 0=No Data, 1=Saturated/Defective, 3=Cloud Shadow, 8=Cloud Medium Prob,
+  # 9=Cloud High Prob, 10=Thin Cirrus, 11=Snow/Ice
+  scl_masked_classes: [0, 1, 3, 8, 9, 10, 11]
+
+thresholds:
+  water_mndwi_gt: 0.1
+  built_up_ndbi_gt: 0.0
+  built_up_ndvi_lt: 0.2
+  vegetation_ndvi_gt: 0.5
+  cropland_ndvi_min: 0.2
+  cropland_ndvi_max: 0.5
+
+category_colors:
+  vegetation loss: "#d95f02"
+  vegetation gain: "#1b9e77"
+  urban expansion: "#e41a1c"
+  agricultural change: "#f1c40f"
+  water gain: "#1f78b4"
+  water loss: "#984ea3"
+
+regions:
+  noida_expansion:
+    display_name: "Greater Noida West, India"
+    description: "Rapid peri-urban residential expansion and conversion of cropland/vegetation (~5x5 km)."
+    bbox: [77.415, 28.558, 77.466, 28.603]
+    before_date_range: ["2019-02-01", "2019-04-30"]
+    after_date_range: ["2024-02-01", "2024-04-30"]
+
+  bengaluru_east:
+    display_name: "Varthur–Whitefield, Bengaluru, India"
+    description: "Urban expansion corridor and lake-edge land cover transitions (~5x5 km)."
+    bbox: [77.722, 12.918, 77.768, 12.963]
+    before_date_range: ["2019-01-15", "2019-03-31"]
+    after_date_range: ["2024-01-15", "2024-03-31"]
