@@ -1,0 +1,138 @@
+{
+  "region": "noida_expansion",
+  "display_name": "Greater Noida West, India",
+  "description": "Rapid peri-urban residential expansion and conversion of cropland/vegetation (~5x5 km).",
+  "bbox": [
+    77.415,
+    28.558,
+    77.466,
+    28.603
+  ],
+  "exact_wgs84_bounds": [
+    77.413949,
+    28.557005,
+    77.467116,
+    28.603936
+  ],
+  "folium_bounds": [
+    [
+      28.557005,
+      77.413949
+    ],
+    [
+      28.603936,
+      77.467116
+    ]
+  ],
+  "crs": "EPSG:32643",
+  "resolution_m": 10.0,
+  "width": 510,
+  "height": 510,
+  "before_date": "2019-04-30",
+  "after_date": "2024-04-08",
+  "before_scene_id": "S2A_MSIL2A_20190430T052651_R105_T43RGM_20201105T230026",
+  "after_scene_id": "S2B_MSIL2A_20240408T052649_R105_T43RGM_20240408T091553",
+  "before_cloud_cover_pct": 0.08,
+  "after_cloud_cover_pct": 0.0,
+  "before_aoi_valid_pct": 99.48,
+  "after_aoi_valid_pct": 100.0,
+  "before_processing_baseline": "02.12",
+  "after_processing_baseline": "05.10",
+  "total_pixels": 260100,
+  "valid_pixels": 258744,
+  "valid_hectares": 2587.44,
+  "valid_percent": 99.48,
+  "min_change_area_ha": 0.5,
+  "registration": {
+    "dx_px": 0.0095,
+    "dy_px": -0.1377,
+    "shift_px": 0.1381,
+    "post_correction_shift_px": 0.1381,
+    "response": 0.414,
+    "corrected": false
+  },
+  "categories": [
+    "vegetation loss",
+    "vegetation gain",
+    "urban expansion",
+    "agricultural change",
+    "water gain",
+    "water loss"
+  ],
+  "category_colors": {
+    "vegetation loss": "#d95f02",
+    "vegetation gain": "#1b9e77",
+    "urban expansion": "#e41a1c",
+    "agricultural change": "#f1c40f",
+    "water gain": "#1f78b4",
+    "water loss": "#984ea3"
+  },
+  "category_files": {
+    "vegetation loss": "mask_vegetation_loss.png",
+    "vegetation gain": "mask_vegetation_gain.png",
+    "urban expansion": "mask_urban_expansion.png",
+    "agricultural change": "mask_agricultural_change.png",
+    "water gain": "mask_water_gain.png",
+    "water loss": "mask_water_loss.png"
+  },
+  "thresholds": {
+    "water_mndwi_gt": 0.1,
+    "built_up_ndbi_gt": 0.0,
+    "built_up_ndvi_lt": 0.2,
+    "vegetation_ndvi_gt": 0.5,
+    "cropland_ndvi_min": 0.2,
+    "cropland_ndvi_max": 0.5
+  },
+  "before_class_ha": {
+    "water": 0.0,
+    "built-up": 1515.07,
+    "vegetation": 9.81,
+    "cropland/sparse veg": 1026.85,
+    "bare": 35.71
+  },
+  "after_class_ha": {
+    "water": 0.54,
+    "built-up": 969.21,
+    "vegetation": 176.42,
+    "cropland/sparse veg": 1330.68,
+    "bare": 110.59
+  },
+  "change_stats": [
+    {
+      "class": "vegetation loss",
+      "hectares": 0.0,
+      "percent": 0.0,
+      "pixels": 0
+    },
+    {
+      "class": "vegetation gain",
+      "hectares": 75.68,
+      "percent": 2.92,
+      "pixels": 7568
+    },
+    {
+      "class": "urban expansion",
+      "hectares": 67.33,
+      "percent": 2.6,
+      "pixels": 6733
+    },
+    {
+      "class": "agricultural change",
+      "hectares": 522.92,
+      "percent": 20.21,
+      "pixels": 52292
+    },
+    {
+      "class": "water gain",
+      "hectares": 0.0,
+      "percent": 0.0,
+      "pixels": 0
+    },
+    {
+      "class": "water loss",
+      "hectares": 0.0,
+      "percent": 0.0,
+      "pixels": 0
+    }
+  ]
+}

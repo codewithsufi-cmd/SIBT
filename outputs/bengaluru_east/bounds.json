@@ -1,0 +1,138 @@
+{
+  "region": "bengaluru_east",
+  "display_name": "Varthur\u2013Whitefield, Bengaluru, India",
+  "description": "Urban expansion corridor and lake-edge land cover transitions (~5x5 km).",
+  "bbox": [
+    77.722,
+    12.918,
+    77.768,
+    12.963
+  ],
+  "exact_wgs84_bounds": [
+    77.721496,
+    12.917452,
+    77.768499,
+    12.963555
+  ],
+  "folium_bounds": [
+    [
+      12.917452,
+      77.721496
+    ],
+    [
+      12.963555,
+      77.768499
+    ]
+  ],
+  "crs": "EPSG:32643",
+  "resolution_m": 10.0,
+  "width": 505,
+  "height": 505,
+  "before_date": "2019-03-30",
+  "after_date": "2024-03-13",
+  "before_scene_id": "S2B_MSIL2A_20190330T050659_R019_T43PGQ_20201007T122704",
+  "after_scene_id": "S2B_MSIL2A_20240313T050649_R019_T43PGQ_20240313T171334",
+  "before_cloud_cover_pct": 0.02,
+  "after_cloud_cover_pct": 0.0,
+  "before_aoi_valid_pct": 99.91,
+  "after_aoi_valid_pct": 100.0,
+  "before_processing_baseline": "02.12",
+  "after_processing_baseline": "05.10",
+  "total_pixels": 255025,
+  "valid_pixels": 253783,
+  "valid_hectares": 2537.83,
+  "valid_percent": 99.51,
+  "min_change_area_ha": 0.5,
+  "registration": {
+    "dx_px": -0.0627,
+    "dy_px": -0.9345,
+    "shift_px": 0.9366,
+    "post_correction_shift_px": 0.0176,
+    "response": 0.1807,
+    "corrected": true
+  },
+  "categories": [
+    "vegetation loss",
+    "vegetation gain",
+    "urban expansion",
+    "agricultural change",
+    "water gain",
+    "water loss"
+  ],
+  "category_colors": {
+    "vegetation loss": "#d95f02",
+    "vegetation gain": "#1b9e77",
+    "urban expansion": "#e41a1c",
+    "agricultural change": "#f1c40f",
+    "water gain": "#1f78b4",
+    "water loss": "#984ea3"
+  },
+  "category_files": {
+    "vegetation loss": "mask_vegetation_loss.png",
+    "vegetation gain": "mask_vegetation_gain.png",
+    "urban expansion": "mask_urban_expansion.png",
+    "agricultural change": "mask_agricultural_change.png",
+    "water gain": "mask_water_gain.png",
+    "water loss": "mask_water_loss.png"
+  },
+  "thresholds": {
+    "water_mndwi_gt": 0.1,
+    "built_up_ndbi_gt": 0.0,
+    "built_up_ndvi_lt": 0.2,
+    "vegetation_ndvi_gt": 0.5,
+    "cropland_ndvi_min": 0.2,
+    "cropland_ndvi_max": 0.5
+  },
+  "before_class_ha": {
+    "water": 14.63,
+    "built-up": 918.2,
+    "vegetation": 440.91,
+    "cropland/sparse veg": 1141.62,
+    "bare": 22.47
+  },
+  "after_class_ha": {
+    "water": 7.53,
+    "built-up": 1058.97,
+    "vegetation": 294.35,
+    "cropland/sparse veg": 1143.63,
+    "bare": 33.35
+  },
+  "change_stats": [
+    {
+      "class": "vegetation loss",
+      "hectares": 124.17,
+      "percent": 4.89,
+      "pixels": 12417
+    },
+    {
+      "class": "vegetation gain",
+      "hectares": 19.63,
+      "percent": 0.77,
+      "pixels": 1963
+    },
+    {
+      "class": "urban expansion",
+      "hectares": 277.19,
+      "percent": 10.92,
+      "pixels": 27719
+    },
+    {
+      "class": "agricultural change",
+      "hectares": 128.76,
+      "percent": 5.07,
+      "pixels": 12876
+    },
+    {
+      "class": "water gain",
+      "hectares": 3.29,
+      "percent": 0.13,
+      "pixels": 329
+    },
+    {
+      "class": "water loss",
+      "hectares": 10.47,
+      "percent": 0.41,
+      "pixels": 1047
+    }
+  ]
+}

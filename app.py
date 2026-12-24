@@ -332,7 +332,7 @@ def main():
             )
             col_tbl, col_chart = st.columns([1, 1.4])
             with col_tbl:
-                st.dataframe(display_df, use_container_width=True, hide_index=True)
+                st.dataframe(display_df, width="stretch", hide_index=True)
             with col_chart:
                 chart_df = filtered_stats.set_index("category")[["hectares", "percent"]]
                 metric_pick = st.radio(
@@ -356,7 +356,7 @@ def main():
                         "Delta (ha)": round(ah - bh, 2),
                     }
                 )
-            st.dataframe(pd.DataFrame(lc_rows), use_container_width=True, hide_index=True)
+            st.dataframe(pd.DataFrame(lc_rows), width="stretch", hide_index=True)
 
         # --- Indicative Environmental Impact Summary ---
         st.markdown("### Environmental Impact Summary *(Indicative)*")
@@ -410,10 +410,10 @@ def main():
             cm_path = OUTPUTS_DIR / "confusion_matrix_overall.csv"
             if cm_path.exists():
                 st.markdown("#### Confusion Matrix (rows = true label, cols = predicted label)")
-                st.dataframe(pd.read_csv(cm_path, index_col=0), use_container_width=True)
+                st.dataframe(pd.read_csv(cm_path, index_col=0), width="stretch")
 
             st.markdown("#### All Stored Validation Rows (`validation` table)")
-            st.dataframe(val_df, use_container_width=True, hide_index=True)
+            st.dataframe(val_df, width="stretch", hide_index=True)
 
         st.markdown(f"#### Stratified Validation Points — {bounds['display_name']}")
         if not samples_reg.empty:
@@ -440,12 +440,12 @@ def main():
                 ).add_to(vmap)
             vmap.fit_bounds(bounds["folium_bounds"])
             st_folium(vmap, width=None, height=340, returned_objects=[], key="val_map")
-            st.dataframe(samples_reg, use_container_width=True, hide_index=True)
+            st.dataframe(samples_reg, width="stretch", hide_index=True)
 
         st.markdown("#### Scene Provenance & Registration Log")
         scenes_df = load_scenes(selected_region)
         if not scenes_df.empty:
-            st.dataframe(scenes_df, use_container_width=True, hide_index=True)
+            st.dataframe(scenes_df, width="stretch", hide_index=True)
 
     with tab_method:
         st.subheader("Pipeline Methodology")
