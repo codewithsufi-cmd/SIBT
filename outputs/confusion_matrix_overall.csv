@@ -1,0 +1,10 @@
+,agricultural change,no change,urban change,urban expansion,vegetation change,vegetation gain,vegetation loss,water gain,water loss
+agricultural change,2,2,0,2,0,2,0,0,0
+no change,2,4,0,2,0,1,0,0,0
+urban change,0,4,0,0,0,0,1,0,0
+urban expansion,5,2,0,8,0,0,0,0,0
+vegetation change,1,1,0,0,0,0,0,0,0
+vegetation gain,0,1,0,0,0,5,1,0,0
+vegetation loss,1,0,0,0,0,4,2,0,0
+water gain,0,0,0,0,0,0,0,4,1
+water loss,0,0,0,0,0,0,0,0,2
