@@ -28,11 +28,8 @@ OUTPUTS_DIR = ROOT / "outputs"
 VALIDATION_CSV = ROOT / "data" / "validation_points.csv"
 STYLES_PATH = ROOT / "styles.css"
 
-st.set_page_config(
-    page_title="SIBT — Land Transformation Monitor",
-    page_icon="🛰️",
-    layout="wide",
-)
+st.set_page_config(page_title="Land Change Explorer", page_icon="🛰️",
+                   layout="wide", initial_sidebar_state="expanded")
 
 
 def inject_styles():
