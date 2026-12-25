@@ -3,7 +3,7 @@ pandas
 numpy
 pillow
 altair
-streamlit-image-comaprision
+streamlit-image-comparison
 folium
 streamlit-folium
 pyproj
