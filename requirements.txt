@@ -1,9 +1,9 @@
-streamlit
+streamli
 pandas
 numpy
 pillow
 altair
-streamlit-image-comparison
+streamlit-image-comaprision
 folium
 streamlit-folium
 pyproj
