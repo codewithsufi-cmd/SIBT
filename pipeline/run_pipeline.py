@@ -742,6 +742,43 @@ def process_region(
     with open(out_dir / "bounds.json", "w", encoding="utf-8") as f:
         json.dump(bounds_payload, f, indent=2)
 
+    # Also export compressed native-grid masks (.npz) and affine grid.json for Draw-and-Analyse
+    mask_arrays = {slugify_category(cat): filtered_masks[cat].astype(bool) for cat in CHANGE_CATEGORIES}
+    np.savez_compressed(out_dir / "masks.npz", **mask_arrays)
+    grid_payload = {
+        "region": region_name,
+        "display_name": region_cfg["display_name"],
+        "before_date": before_date,
+        "after_date": after_date,
+        "crs": dst_crs,
+        "resolution_m": res,
+        "pixel_area_ha": round(pixel_area_ha, 6),
+        "width": dst_width,
+        "height": dst_height,
+        "transform": [
+            float(dst_transform.a),
+            float(dst_transform.b),
+            float(dst_transform.c),
+            float(dst_transform.d),
+            float(dst_transform.e),
+            float(dst_transform.f),
+        ],
+        "bounds_utm": [
+            float(dst_transform.c),
+            float(dst_transform.f + dst_transform.e * dst_height),
+            float(dst_transform.c + dst_transform.a * dst_width),
+            float(dst_transform.f),
+        ],
+        "exact_wgs84_bounds": bounds_payload["exact_wgs84_bounds"],
+        "folium_bounds": bounds_payload["folium_bounds"],
+        "categories": CHANGE_CATEGORIES,
+        "category_keys": {cat: slugify_category(cat) for cat in CHANGE_CATEGORIES},
+        "category_colors": category_colors,
+        "masks_file": "masks.npz",
+    }
+    with open(out_dir / "grid.json", "w", encoding="utf-8") as f:
+        json.dump(grid_payload, f, indent=2)
+
     return {
         "region": region_name,
         "cfg": region_cfg,

@@ -1,0 +1,66 @@
+{
+  "region": "bengaluru_east",
+  "display_name": "Varthur\u2013Whitefield, Bengaluru, India",
+  "before_date": "2019-03-30",
+  "after_date": "2024-03-13",
+  "crs": "EPSG:32643",
+  "resolution_m": 10.0,
+  "pixel_area_ha": 0.01,
+  "width": 505,
+  "height": 505,
+  "transform": [
+    10.0,
+    0.0,
+    795320.0,
+    0.0,
+    -10.0,
+    1434680.0
+  ],
+  "bounds_utm": [
+    795320.0,
+    1429630.0,
+    800370.0,
+    1434680.0
+  ],
+  "exact_wgs84_bounds": [
+    77.721496,
+    12.917452,
+    77.768499,
+    12.963555
+  ],
+  "folium_bounds": [
+    [
+      12.917452,
+      77.721496
+    ],
+    [
+      12.963555,
+      77.768499
+    ]
+  ],
+  "categories": [
+    "vegetation loss",
+    "vegetation gain",
+    "urban expansion",
+    "agricultural change",
+    "water gain",
+    "water loss"
+  ],
+  "category_keys": {
+    "vegetation loss": "vegetation_loss",
+    "vegetation gain": "vegetation_gain",
+    "urban expansion": "urban_expansion",
+    "agricultural change": "agricultural_change",
+    "water gain": "water_gain",
+    "water loss": "water_loss"
+  },
+  "category_colors": {
+    "vegetation loss": "#d95f02",
+    "vegetation gain": "#1b9e77",
+    "urban expansion": "#e41a1c",
+    "agricultural change": "#f1c40f",
+    "water gain": "#1f78b4",
+    "water loss": "#984ea3"
+  },
+  "masks_file": "masks.npz"
+}

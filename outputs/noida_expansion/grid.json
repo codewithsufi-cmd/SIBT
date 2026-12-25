@@ -1,0 +1,66 @@
+{
+  "region": "noida_expansion",
+  "display_name": "Greater Noida West, India",
+  "before_date": "2019-04-30",
+  "after_date": "2024-04-08",
+  "crs": "EPSG:32643",
+  "resolution_m": 10.0,
+  "pixel_area_ha": 0.01,
+  "width": 510,
+  "height": 510,
+  "transform": [
+    10.0,
+    0.0,
+    736150.0,
+    0.0,
+    -10.0,
+    3166490.0
+  ],
+  "bounds_utm": [
+    736150.0,
+    3161390.0,
+    741250.0,
+    3166490.0
+  ],
+  "exact_wgs84_bounds": [
+    77.413949,
+    28.557005,
+    77.467116,
+    28.603936
+  ],
+  "folium_bounds": [
+    [
+      28.557005,
+      77.413949
+    ],
+    [
+      28.603936,
+      77.467116
+    ]
+  ],
+  "categories": [
+    "vegetation loss",
+    "vegetation gain",
+    "urban expansion",
+    "agricultural change",
+    "water gain",
+    "water loss"
+  ],
+  "category_keys": {
+    "vegetation loss": "vegetation_loss",
+    "vegetation gain": "vegetation_gain",
+    "urban expansion": "urban_expansion",
+    "agricultural change": "agricultural_change",
+    "water gain": "water_gain",
+    "water loss": "water_loss"
+  },
+  "category_colors": {
+    "vegetation loss": "#d95f02",
+    "vegetation gain": "#1b9e77",
+    "urban expansion": "#e41a1c",
+    "agricultural change": "#f1c40f",
+    "water gain": "#1f78b4",
+    "water loss": "#984ea3"
+  },
+  "masks_file": "masks.npz"
+}

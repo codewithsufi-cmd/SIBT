@@ -5,3 +5,4 @@ pillow
 streamlit-image-comparison
 folium
 streamlit-folium
+pyproj
