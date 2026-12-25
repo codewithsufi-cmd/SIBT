@@ -5,7 +5,7 @@ Detect and measure land transformation from free Sentinel-2 imagery.
 </p>
 
 <p align="center">
-  <a href="https://YOUR-APP.streamlit.app"><img src="https://img.shields.io/badge/Live%20Demo-Streamlit-FF4B4B?logo=streamlit&logoColor=white"></a>
+  <a href="https://sibt-land-change.streamlit.app/"><img src="https://img.shields.io/badge/Live%20Demo-Streamlit-FF4B4B?logo=streamlit&logoColor=white"></a>
   <img src="https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white">
   <img src="https://img.shields.io/badge/Data-Sentinel--2-2DD4BF">
   <img src="https://img.shields.io/badge/License-MIT-green">
@@ -43,10 +43,10 @@ flowchart LR
 ## 📊 Results
 | Region | Dates | Total change (ha) |
 |---|---|---|
-| Greater Noida West | 30 Apr 2019 vs 8 Apr 2024 | XX |
-| Region 2 | XX | XX |
+| Greater Noida West | 30 Apr 2019 vs 8 Apr 2024 | 665.9 |
+| Varthur-Whitefield | 30 Mar 2019 vs 13 Mar 2024 | 563.5 |
 
-**Validation (60 manually labelled points):** Accuracy XX% · Kappa X.XX · F1 X.XX
+**Validation (60 manually labelled points):** Accuracy 45.0% · Kappa 0.355 · F1 0.414
 
 ## 📸 Screenshots
 <p>
@@ -87,4 +87,4 @@ See [DATASET_LIMITATIONS.md](DATASET_LIMITATIONS.md). Main points: 10 m resoluti
 - [ ] More regions and time-series view
 
 ## 👤 Author
-Sufiyan · Built for IGNITE 2K26 · [GitHub](https://github.com/codewithsufi-cmd)
+Shaik Sufiyan · Built for IGNITE 2K26 · [GitHub](https://github.com/codewithsufi-cmd)
