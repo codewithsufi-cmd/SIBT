@@ -4,6 +4,16 @@ A lightweight, reproducible system for detecting ~5×5 km land-cover transformat
 
 - **Offline Pipeline (`pipeline/`)**: fetches least-cloudy Sentinel-2 L2A scenes from Microsoft Planetary Computer, applies SCL cloud masking, aligns both dates to a common 10 m UTM grid, checks/corrects sub-pixel shifts with OpenCV phase correlation, computes NDVI/MNDWI/NDBI, runs rule-based classification & 0.5 ha minimum-area change filtering, writes PNG overlays + `bounds.json` to `outputs/<region>/`, persists metadata/stats to SQLite (`data/landchange.db` via SQLAlchemy), and generates 60 stratified random validation points (`data/validation_points.csv`).
 - **Interactive App (`app.py`)**: Streamlit dashboard that **only reads precomputed files** (`outputs/`, `data/landchange.db`).
+## 📸 Screenshots
+
+### Before/after comparison
+![Hero screen](docs/hero.png)
+
+### Draw-and-analyse tool
+![Draw tool](docs/map.png)
+
+### Validation results
+![Validation](docs/validation.png)
 
 ## Repository Layout
 
