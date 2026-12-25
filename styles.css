@@ -87,19 +87,29 @@
 
 /* Hide default Streamlit menu, footer, decoration & deploy bar;
    keep header transparent so the sidebar reopen chevron remains accessible. */
+/* hide only the clutter, never the whole toolbar/header */
 #MainMenu,
 footer,
 [data-testid="stDecoration"],
-[data-testid="stToolbar"],
 [data-testid="stStatusWidget"],
-[data-testid="stAppDeployButton"] {
-  visibility: hidden !important;
+[data-testid="stAppDeployButton"],
+[data-testid="stMainMenu"] {
   display: none !important;
 }
 
+/* keep the header, just make it blend in */
 header[data-testid="stHeader"] {
   background: transparent !important;
   border-bottom: none !important;
+}
+
+/* make sure the sidebar and its open/close arrow always show */
+[data-testid="stSidebar"],
+[data-testid="stSidebarCollapsedControl"],
+[data-testid="stExpandSidebarButton"],
+[data-testid="stSidebarCollapseButton"] {
+  display: flex !important;
+  visibility: visible !important;
 }
 
 .block-container {
