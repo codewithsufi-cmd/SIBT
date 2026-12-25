@@ -235,4 +235,5 @@ data/raw/
 .DS_Store
 .vscode/
 .idea/
-'n.claude/'n.agents/
+.claude/
+.agents/
