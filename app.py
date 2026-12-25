@@ -8,8 +8,8 @@ import base64
 import html
 import io
 import json
-import re
 import sqlite3
+from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Tuple
 
@@ -25,18 +25,75 @@ from streamlit_image_comparison import image_comparison
 ROOT = Path(__file__).parent
 DB_PATH = ROOT / "data" / "landchange.db"
 OUTPUTS_DIR = ROOT / "outputs"
-VALIDATION_CSV = ROOT / "data" / "validation_points.csv"
 STYLES_PATH = ROOT / "styles.css"
 
-st.set_page_config(page_title="Land Change Explorer", page_icon="🛰️",
-                   layout="wide", initial_sidebar_state="expanded")
+FOOTBALL_FIELD_HA = 0.714  # Standard FIFA pitch ≈ 105 m × 68 m = 0.714 ha
+
+# Plain-English metadata (icons, definitions, and rule-based From → To wording).
+# Overlay colors themselves ALWAYS come from bounds["category_colors"] so map & UI match.
+CATEGORY_META = {
+    "vegetation loss": {
+        "icon": "🌿",
+        "definition": "Trees or dense greenery that disappeared or dried out.",
+        "from_to": "Dense vegetation → Bare or sparse cover",
+        "impact": "less shade, weaker soil retention, and potential habitat loss",
+    },
+    "vegetation gain": {
+        "icon": "🌳",
+        "definition": "Bare or sparse ground that became greener, denser vegetation.",
+        "from_to": "Bare or sparse cover → Dense vegetation",
+        "impact": "more green cover, cooling shade, and improved surface absorption",
+    },
+    "urban expansion": {
+        "icon": "🏗️",
+        "definition": "Land that became buildings, concrete, roofs, or paved roads.",
+        "from_to": "Other land → Built-up (buildings / roads)",
+        "impact": "more stormwater runoff and warmer local temperatures",
+    },
+    "agricultural change": {
+        "icon": "🌾",
+        "definition": "Farmland, fallow soil, or sparse cover shifting between dates.",
+        "from_to": "Farmland / sparse cover ↔ Bare soil",
+        "impact": "seasonal harvest, tilling, or fallow-land transitions",
+    },
+    "water gain": {
+        "icon": "💧",
+        "definition": "Ground that became open surface water (ponds, flooded beds, lakes).",
+        "from_to": "Dry land → Open surface water",
+        "impact": "expanded standing water from rainfall, flooding, or restoration",
+    },
+    "water loss": {
+        "icon": "🏜️",
+        "definition": "Open water that shrank, dried up, or turned into vegetated/dry land.",
+        "from_to": "Open surface water → Dry or vegetated land",
+        "impact": "lower visible water storage or lake encroachment / drying",
+    },
+}
+
+GLOSSARY_TERMS = [
+    ("NDVI", "A satellite greenness score (-1 to +1) that separates lush plants from bare soil and buildings."),
+    ("Hectare", "An area unit of 10,000 m² — roughly 1.4 standard football fields (1 field ≈ 0.714 ha)."),
+    ("Accuracy", "The share of manually checked spots where our map's label matched the true ground label."),
+    ("Precision", "When our map flags a change, how often that spot really changed on the ground."),
+    ("Recall", "Out of all spots that truly changed on the ground, how many our map successfully caught."),
+    ("Kappa", "A score measuring how much better our map agrees with reality than random guessing (0 = chance, 1 = perfect)."),
+]
+
+st.set_page_config(
+    page_title="SIBT — Land Transformation Monitor",
+    page_icon="🛰️",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
 
 
 def inject_styles():
     """Load and inject styles.css once per run."""
     if STYLES_PATH.exists():
-        css = STYLES_PATH.read_text(encoding="utf-8")
-        st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
+        st.markdown(f"<style>{STYLES_PATH.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
+
+
+# --- Data loaders (unchanged SQL / precomputed file logic) ---
 
 
 def query_db(sql: str, params: Tuple = ()) -> pd.DataFrame:
@@ -96,8 +153,7 @@ def load_validation_samples(region: str = None) -> pd.DataFrame:
 def pil_to_data_uri(img: Image.Image) -> str:
     buf = io.BytesIO()
     img.save(buf, format="PNG")
-    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
-    return f"data:image/png;base64,{b64}"
+    return f"data:image/png;base64,{base64.b64encode(buf.getvalue()).decode('ascii')}"
 
 
 def build_filtered_overlay(
@@ -126,43 +182,14 @@ def build_filtered_overlay(
     return Image.fromarray(canvas, mode="RGBA"), any_pixels
 
 
-def build_indicative_summary(
-    stats_df: pd.DataFrame, valid_ha: float, display_name: str, before_date: str, after_date: str
-) -> List[str]:
-    """Generate short indicative environmental impact bullets from real DB numbers."""
-    lookup = dict(zip(stats_df["category"], stats_df["hectares"]))
-    veg_loss = lookup.get("vegetation loss", 0.0)
-    veg_gain = lookup.get("vegetation gain", 0.0)
-    net_veg = veg_gain - veg_loss
-    urban = lookup.get("urban expansion", 0.0)
-    agri = lookup.get("agricultural change", 0.0)
-    water_gain = lookup.get("water gain", 0.0)
-    water_loss = lookup.get("water loss", 0.0)
-    net_water = water_gain - water_loss
-
-    bullets = [
-        f"**Impervious surface pressure ({display_name}, {before_date} → {after_date}):** "
-        f"`{urban:.1f} ha` (`{(urban / valid_ha * 100) if valid_ha else 0:.2f}%` of valid AOI) "
-        "shifted into the rule-based built-up class, indicating potential higher stormwater runoff "
-        "and localized urban heat-island intensity.",
-        f"**Vegetation balance:** `{veg_loss:.1f} ha` vegetation loss vs `{veg_gain:.1f} ha` gain "
-        f"(net `{net_veg:+.1f} ha`). Net loss may reduce canopy shading, soil retention, and local "
-        "carbon/habitat value; verify whether changes are permanent clearing or seasonal phenology.",
-        f"**Surface water balance:** `{water_gain:.1f} ha` gain vs `{water_loss:.1f} ha` loss "
-        f"(net `{net_water:+.1f} ha`). Short-term shifts can reflect rainfall, reservoir operation, "
-        "or aquatic weed growth rather than structural wetland loss/creation.",
-        f"**Agricultural / sparse-cover dynamics:** `{agri:.1f} ha` transitioned among cropland/sparse "
-        "vegetation, bare soil, and other non-built/non-water classes, often tied to harvest cycles "
-        "or fallow land.",
-    ]
-    return bullets
+# --- Plain-language UI helpers (zero hardcoded data numbers) ---
 
 
-# --- Pure UI formatting helpers (no data changes) ---
+def ha_to_fields(ha: float) -> int:
+    return int(round(ha / FOOTBALL_FIELD_HA)) if ha > 0 else 0
 
 
 def hex_to_tint(hex_color: str, alpha: float = 0.14) -> str:
-    """Create a light translucent tint matching a category hex color."""
     h = hex_color.lstrip("#")
     if len(h) != 6:
         return "rgba(62, 142, 126, 0.12)"
@@ -170,15 +197,7 @@ def hex_to_tint(hex_color: str, alpha: float = 0.14) -> str:
     return f"rgba({r}, {g}, {b}, {alpha:.2f})"
 
 
-def inline_md_to_html(text: str) -> str:
-    """Safely convert **bold** and `code` markdown snippets into HTML."""
-    escaped = html.escape(text)
-    escaped = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped)
-    escaped = re.sub(r"`([^`]+)`", r'<code class="eo-mono">\1</code>', escaped)
-    return escaped
-
-
-def format_countup_number(value: float, decimals: int = 2) -> str:
+def format_countup(value: float, decimals: int = 1) -> str:
     """Render integer part with pure-CSS count-up and exact decimal suffix."""
     formatted = f"{value:.{decimals}f}"
     if "." in formatted:
@@ -194,6 +213,23 @@ def format_countup_number(value: float, decimals: int = 2) -> str:
     )
 
 
+def friendly_short_date(date_str: str) -> str:
+    try:
+        return datetime.strptime(date_str, "%Y-%m-%d").strftime("%b %Y")
+    except Exception:
+        return date_str
+
+
+def day_of_year_gap(before_date: str, after_date: str) -> int:
+    try:
+        d1 = datetime.strptime(before_date, "%Y-%m-%d").timetuple().tm_yday
+        d2 = datetime.strptime(after_date, "%Y-%m-%d").timetuple().tm_yday
+        diff = abs(d2 - d1)
+        return min(diff, 366 - diff)
+    except Exception:
+        return 0
+
+
 def render_section_header(title: str, subtitle: str = ""):
     sub_html = f'<p class="eo-section-sub">{html.escape(subtitle)}</p>' if subtitle else ""
     st.markdown(
@@ -205,20 +241,19 @@ def render_section_header(title: str, subtitle: str = ""):
     )
 
 
-def render_hero():
+def render_hero_banner():
     st.markdown(
         """
         <div class="eo-hero">
-          <div class="eo-hero-eyebrow">Earth Observation Research Dashboard</div>
-          <h1 class="eo-hero-title">Satellite Land Transformation &amp; Environmental Impact Monitor</h1>
+          <div class="eo-hero-eyebrow">Earth Observation · Open Satellite Data</div>
+          <h1 class="eo-hero-title">Satellite Land Transformation Monitor</h1>
           <p class="eo-hero-subtitle">
-            Tracking multi-year land-cover transitions across ~5×5 km corridors using cloud-masked
-            Sentinel-2 surface reflectance and transparent spectral thresholds.
+            See how land changed between two dates, in hectares, on a map.
           </p>
           <div class="eo-pill-row">
             <span class="eo-badge"><span class="eo-badge-dot"></span>Sentinel-2</span>
             <span class="eo-badge"><span class="eo-badge-dot sky"></span>10 m resolution</span>
-            <span class="eo-badge"><span class="eo-badge-dot sand"></span>Change Detection</span>
+            <span class="eo-badge"><span class="eo-badge-dot sand"></span>Free open data</span>
           </div>
         </div>
         """,
@@ -226,76 +261,79 @@ def render_hero():
     )
 
 
-def render_region_strip(bounds: dict, before_date: str, after_date: str):
-    st.markdown(
-        f'<div class="eo-region-strip">'
-        f'<div>'
-        f'<div class="eo-region-name">{html.escape(bounds["display_name"])}</div>'
-        f'<div class="eo-region-desc">{html.escape(bounds.get("description", ""))}</div>'
-        f'</div>'
-        f'<div class="eo-region-date-chip">{html.escape(before_date)} → {html.escape(after_date)}</div>'
-        f'</div>',
-        unsafe_allow_html=True,
-    )
+def render_headline_cards(stats_df: pd.DataFrame, valid_ha: float, colors: Dict[str, str]):
+    """4 big headline count-up cards derived directly from SQLite change_stats."""
+    lookup = dict(zip(stats_df["category"], stats_df["hectares"]))
+    pct_lookup = dict(zip(stats_df["category"], stats_df["percent"]))
 
+    total_ha = float(stats_df["hectares"].sum()) if not stats_df.empty else 0.0
+    total_pct = (total_ha / valid_ha * 100.0) if valid_ha > 0 else 0.0
+    total_fields = ha_to_fields(total_ha)
 
-def render_overview_kpis(
-    before_date: str,
-    after_date: str,
-    valid_ha: float,
-    valid_pct: float,
-    total_change_ha: float,
-    total_change_pct: float,
-    reg_info: dict,
-):
-    shift_px = float(reg_info.get("shift_px", 0.0))
-    corrected = bool(reg_info.get("corrected", False))
-    shift_note = "Corrected" if corrected else "Within 0.5 px"
-    shift_accent = "#E9B872" if corrected else "#3E8E7E"
-    shift_chip_bg = "rgba(233, 184, 114, 0.22)" if corrected else "rgba(62, 142, 126, 0.14)"
+    if not stats_df.empty and total_ha > 0:
+        top_row = stats_df.sort_values("hectares", ascending=False).iloc[0]
+        top_cat = str(top_row["category"])
+        top_ha = float(top_row["hectares"])
+        top_pct = float(top_row["percent"])
+    else:
+        top_cat, top_ha, top_pct = "No change detected", 0.0, 0.0
+
+    top_color = colors.get(top_cat, "#3E8E7E")
+    top_icon = CATEGORY_META.get(top_cat, {}).get("icon", "📍")
+
+    veg_loss_ha = float(lookup.get("vegetation loss", 0.0))
+    veg_loss_pct = float(pct_lookup.get("vegetation loss", 0.0))
+    veg_loss_color = colors.get("vegetation loss", "#d95f02")
+
+    urban_ha = float(lookup.get("urban expansion", 0.0))
+    urban_pct = float(pct_lookup.get("urban expansion", 0.0))
+    urban_color = colors.get("urban expansion", "#e41a1c")
 
     st.markdown(
         f"""
-        <div class="eo-kpi-grid">
-          <div class="eo-metric-card" style="--card-accent:#3E8E7E;--chip-bg:rgba(62,142,126,0.12);">
+        <div class="eo-headline-grid">
+          <div class="eo-metric-card" style="--card-accent:#3E8E7E;--chip-bg:rgba(62,142,126,0.14);">
             <div class="eo-metric-top">
-              <span class="eo-metric-label">Observation Span</span>
-              <span class="eo-pct-chip">L2A</span>
-            </div>
-            <div class="eo-metric-value" style="font-size:1.12rem;line-height:1.45;">
-              {html.escape(before_date)} → {html.escape(after_date)}
-            </div>
-            <div class="eo-metric-foot">Same-season dry-weather pair</div>
-          </div>
-          <div class="eo-metric-card" style="--card-accent:#8EC5E6;--chip-bg:rgba(142,197,230,0.22);">
-            <div class="eo-metric-top">
-              <span class="eo-metric-label">Valid Unmasked Area</span>
-              <span class="eo-pct-chip">{valid_pct:.1f}%</span>
+              <span class="eo-metric-label">Total area changed</span>
+              <span class="eo-pct-chip">{total_pct:.1f}%</span>
             </div>
             <div class="eo-metric-value">
-              {format_countup_number(valid_ha, 1)}<span class="eo-metric-unit">ha</span>
+              {format_countup(total_ha, 1)}<span class="eo-metric-unit">ha</span>
             </div>
-            <div class="eo-metric-foot">Cloud &amp; shadow masked via SCL</div>
+            <div class="eo-metric-foot">≈ {total_fields:,} football fields (patches ≥ 0.5 ha)</div>
           </div>
-          <div class="eo-metric-card" style="--card-accent:#2F7366;--chip-bg:rgba(47,115,102,0.12);">
+
+          <div class="eo-metric-card" style="--card-accent:{top_color};--chip-bg:{hex_to_tint(top_color, 0.15)};">
             <div class="eo-metric-top">
-              <span class="eo-metric-label">Selected Change</span>
-              <span class="eo-pct-chip">{total_change_pct:.2f}%</span>
+              <span class="eo-metric-label">Biggest change</span>
+              <span class="eo-pct-chip">{top_pct:.1f}%</span>
+            </div>
+            <div class="eo-metric-value text-val">
+              {top_icon} {html.escape(top_cat.title())}
+            </div>
+            <div class="eo-metric-foot">{top_ha:,.1f} ha · ≈ {ha_to_fields(top_ha):,} football fields</div>
+          </div>
+
+          <div class="eo-metric-card" style="--card-accent:{veg_loss_color};--chip-bg:{hex_to_tint(veg_loss_color, 0.14)};">
+            <div class="eo-metric-top">
+              <span class="eo-metric-label">🌿 Vegetation lost</span>
+              <span class="eo-pct-chip">{veg_loss_pct:.2f}%</span>
             </div>
             <div class="eo-metric-value">
-              {format_countup_number(total_change_ha, 1)}<span class="eo-metric-unit">ha</span>
+              {format_countup(veg_loss_ha, 1)}<span class="eo-metric-unit">ha</span>
             </div>
-            <div class="eo-metric-foot">Filtered patches ≥ 0.5 ha</div>
+            <div class="eo-metric-foot">≈ {ha_to_fields(veg_loss_ha):,} football fields cleared / dried</div>
           </div>
-          <div class="eo-metric-card" style="--card-accent:{shift_accent};--chip-bg:{shift_chip_bg};">
+
+          <div class="eo-metric-card" style="--card-accent:{urban_color};--chip-bg:{hex_to_tint(urban_color, 0.14)};">
             <div class="eo-metric-top">
-              <span class="eo-metric-label">Registration Shift</span>
-              <span class="eo-pct-chip">{html.escape(shift_note)}</span>
+              <span class="eo-metric-label">🏗️ Urban expansion</span>
+              <span class="eo-pct-chip">{urban_pct:.2f}%</span>
             </div>
             <div class="eo-metric-value">
-              {shift_px:.3f}<span class="eo-metric-unit">px</span>
+              {format_countup(urban_ha, 1)}<span class="eo-metric-unit">ha</span>
             </div>
-            <div class="eo-metric-foot">OpenCV phase correlation (B08)</div>
+            <div class="eo-metric-foot">≈ {ha_to_fields(urban_ha):,} football fields newly built-up</div>
           </div>
         </div>
         """,
@@ -303,82 +341,209 @@ def render_overview_kpis(
     )
 
 
-def render_category_cards(filtered_stats: pd.DataFrame, colors: Dict[str, str]):
-    """Render one custom HTML metric card per selected change category."""
-    if filtered_stats.empty:
+def render_key_findings(
+    stats_df: pd.DataFrame,
+    valid_ha: float,
+    display_name: str,
+    before_date: str,
+    after_date: str,
+):
+    """Generate plain-English key findings directly from real DB rows."""
+    if stats_df.empty:
         return
+
+    total_ha = float(stats_df["hectares"].sum())
+    total_pct = (total_ha / valid_ha * 100.0) if valid_ha > 0 else 0.0
+    total_fields = ha_to_fields(total_ha)
+    before_lbl = friendly_short_date(before_date)
+    after_lbl = friendly_short_date(after_date)
+
+    top_row = stats_df.sort_values("hectares", ascending=False).iloc[0]
+    top_cat = str(top_row["category"])
+    top_ha = float(top_row["hectares"])
+    top_share = (top_ha / total_ha * 100.0) if total_ha > 0 else 0.0
+    top_desc = CATEGORY_META.get(top_cat, {}).get("from_to", top_cat)
+
+    lookup = dict(zip(stats_df["category"], stats_df["hectares"]))
+    urban_ha = float(lookup.get("urban expansion", 0.0))
+    veg_loss_ha = float(lookup.get("vegetation loss", 0.0))
+    veg_gain_ha = float(lookup.get("vegetation gain", 0.0))
+    water_loss_ha = float(lookup.get("water loss", 0.0))
+    water_gain_ha = float(lookup.get("water gain", 0.0))
+
+    p1 = (
+        f"About <strong>{total_ha:,.1f} hectares</strong> (roughly <strong>{total_fields:,} football fields</strong>, "
+        f"or <strong>{total_pct:.1f}%</strong> of the cloud-free study area) changed in "
+        f"<strong>{html.escape(display_name)}</strong> between <strong>{before_lbl}</strong> and "
+        f"<strong>{after_lbl}</strong>."
+    )
+    p2 = (
+        f"The largest shift was <strong>{html.escape(top_cat)}</strong> "
+        f"(<strong>{top_ha:,.1f} ha</strong>, {top_share:.0f}% of detected change): "
+        f"{html.escape(top_desc.lower())}."
+    )
+
+    detail_parts = []
+    if urban_ha > 0:
+        detail_parts.append(
+            f"<strong>{urban_ha:,.1f} ha</strong> (≈ {ha_to_fields(urban_ha):,} fields) became newly built-up"
+        )
+    if veg_loss_ha > 0 or veg_gain_ha > 0:
+        net_veg = veg_gain_ha - veg_loss_ha
+        detail_parts.append(
+            f"vegetation changed by <strong>{net_veg:+.1f} ha net</strong> "
+            f"({veg_loss_ha:,.1f} ha lost vs {veg_gain_ha:,.1f} ha gained)"
+        )
+    if water_loss_ha > 0 or water_gain_ha > 0:
+        net_water = water_gain_ha - water_loss_ha
+        detail_parts.append(
+            f"visible water shifted <strong>{net_water:+.1f} ha net</strong> "
+            f"({water_loss_ha:,.1f} ha lost vs {water_gain_ha:,.1f} ha gained)"
+        )
+    p3 = ("Meanwhile, " + "; ".join(detail_parts) + ".") if detail_parts else ""
+
+    gap_days = day_of_year_gap(before_date, after_date)
+    season_note = ""
+    if gap_days >= 14:
+        season_note = (
+            f'<p style="font-size:0.84rem;color:var(--muted);margin-top:0.45rem;">'
+            f"📅 <em>Heads-up:</em> these two images were captured <strong>{gap_days} days apart in the calendar year</strong> "
+            f"({before_date} vs {after_date}), so dry-season greenness can amplify farmland or sparse-cover shifts."
+            f"</p>"
+        )
+
+    st.markdown(
+        f'<div class="eo-findings">'
+        f'<div class="eo-findings-title">✨ Key findings in plain English</div>'
+        f"<p>{p1}</p>"
+        f"<p>{p2}</p>"
+        f"{f'<p>{p3}</p>' if p3 else ''}"
+        f"{season_note}"
+        f"</div>",
+        unsafe_allow_html=True,
+    )
+
+
+def render_legend_cards(
+    selected_categories: List[str], stats_df: pd.DataFrame, colors: Dict[str, str]
+):
+    """Legend cards with icon, exact swatch, one-line plain definition & hectares."""
+    lookup = dict(zip(stats_df["category"], stats_df["hectares"]))
     cards = []
-    for _, row in filtered_stats.iterrows():
-        cat = str(row["category"])
-        ha = float(row["hectares"])
-        pct = float(row["percent"])
-        accent = colors.get(cat, "#3E8E7E")
-        chip_bg = hex_to_tint(accent, 0.14)
+    for cat in selected_categories:
+        meta = CATEGORY_META.get(cat, {"icon": "📍", "definition": "Detected land-cover change."})
+        color = colors.get(cat, "#3E8E7E")
+        ha = float(lookup.get(cat, 0.0))
         cards.append(
-            f'<div class="eo-metric-card" style="--card-accent:{accent};--chip-bg:{chip_bg};">'
-            f'<div class="eo-metric-top">'
-            f'<span class="eo-metric-label">{html.escape(cat)}</span>'
-            f'<span class="eo-pct-chip">{pct:.2f}%</span>'
+            f'<div class="eo-legend-card">'
+            f'<span class="eo-legend-swatch" style="background:{color};"></span>'
+            f'<div style="flex:1;min-width:0;">'
+            f'<div class="eo-legend-name">'
+            f'<span>{meta["icon"]} {html.escape(cat.title())}</span>'
+            f'<span class="eo-mono" style="font-size:0.75rem;color:var(--muted);">{ha:,.1f} ha</span>'
             f'</div>'
-            f'<div class="eo-metric-value">'
-            f'{format_countup_number(ha, 2)}<span class="eo-metric-unit">ha</span>'
+            f'<div class="eo-legend-def">{html.escape(meta["definition"])}</div>'
             f'</div>'
-            f'<div class="eo-metric-foot">Share of valid unmasked AOI</div>'
             f'</div>'
         )
-    st.markdown('<div class="eo-cat-grid">' + "".join(cards) + "</div>", unsafe_allow_html=True)
+    st.markdown('<div class="eo-legend-grid">' + "".join(cards) + "</div>", unsafe_allow_html=True)
 
 
-def render_legend_html(categories: List[str], colors: Dict[str, str]) -> str:
-    items = []
-    for cat in categories:
-        c = colors.get(cat, "#777777")
-        items.append(
-            f'<span class="eo-legend-chip">'
-            f'<span class="eo-legend-swatch" style="background:{c};"></span>'
-            f'{html.escape(cat.title())}'
-            f'</span>'
-        )
-    return '<div class="eo-legend">' + "".join(items) + "</div>"
+def render_glossary():
+    items = "".join(
+        f'<div class="eo-glossary-item">'
+        f'<div class="eo-glossary-term">i · {html.escape(term)}</div>'
+        f'<div class="eo-glossary-def">{html.escape(defn)}</div>'
+        f'</div>'
+        for term, defn in GLOSSARY_TERMS
+    )
+    st.markdown(f'<div class="eo-glossary-grid">{items}</div>', unsafe_allow_html=True)
 
 
-def build_themed_bar_chart(
-    filtered_stats: pd.DataFrame, metric_pick: str, colors: Dict[str, str]
-) -> alt.Chart:
-    """Styled Altair bar chart matching exact pipeline colors and light theme."""
-    plot_df = filtered_stats.copy()
+def build_donut_chart(filtered_stats: pd.DataFrame, colors: Dict[str, str]) -> alt.Chart:
+    """Donut chart of share of total selected change (exact overlay colors)."""
+    plot_df = filtered_stats[filtered_stats["hectares"] > 0].copy()
     plot_df["label"] = plot_df["category"].str.title()
+    total = float(plot_df["hectares"].sum())
+    plot_df["share_pct"] = (plot_df["hectares"] / total * 100.0) if total > 0 else 0.0
     domain = plot_df["label"].tolist()
     range_colors = [colors.get(cat, "#3E8E7E") for cat in plot_df["category"].tolist()]
-    y_title = "Area (hectares)" if metric_pick == "hectares" else "Share of valid AOI (%)"
 
-    chart = (
+    arc = (
         alt.Chart(plot_df)
-        .mark_bar(cornerRadiusTopLeft=8, cornerRadiusTopRight=8, size=36)
+        .mark_arc(innerRadius=68, outerRadius=112, stroke="#FFFFFF", strokeWidth=2.5)
         .encode(
-            x=alt.X(
+            theta=alt.Theta("hectares:Q", stack=True),
+            color=alt.Color(
                 "label:N",
-                sort=None,
-                title=None,
-                axis=alt.Axis(
-                    labelAngle=-18,
-                    labelFont="JetBrains Mono, monospace",
+                scale=alt.Scale(domain=domain, range=range_colors),
+                legend=alt.Legend(
+                    title=None,
+                    orient="bottom",
+                    columns=2,
+                    labelFont="Inter, sans-serif",
                     labelFontSize=11,
-                    labelColor="#566576",
-                    tickColor="rgba(31,42,55,0.12)",
-                    domainColor="rgba(31,42,55,0.14)",
+                    labelColor="#1F2A37",
+                    symbolSize=90,
                 ),
             ),
+            tooltip=[
+                alt.Tooltip("label:N", title="Category"),
+                alt.Tooltip("hectares:Q", title="Hectares (ha)", format=".2f"),
+                alt.Tooltip("share_pct:Q", title="Share of change (%)", format=".1f"),
+            ],
+        )
+    )
+
+    center = (
+        alt.Chart(pd.DataFrame({"text": [f"{total:,.0f} ha"], "sub": ["selected change"]}))
+        .mark_text(font="JetBrains Mono, monospace", fontSize=18, fontWeight="bold", color="#1F2A37", dy=-6)
+        .encode(text="text:N")
+    )
+    center_sub = (
+        alt.Chart(pd.DataFrame({"sub": ["changed total"]}))
+        .mark_text(font="Inter, sans-serif", fontSize=11, color="#536273", dy=14)
+        .encode(text="sub:N")
+    )
+
+    return (arc + center + center_sub).properties(height=320, background="transparent").configure_view(strokeOpacity=0)
+
+
+def build_horizontal_bar_chart(filtered_stats: pd.DataFrame, colors: Dict[str, str]) -> alt.Chart:
+    """Sorted horizontal bar chart of hectares per category with direct labels."""
+    plot_df = filtered_stats.sort_values("hectares", ascending=False).copy()
+    plot_df["label"] = plot_df["category"].str.title()
+    plot_df["ha_text"] = plot_df["hectares"].map(lambda v: f"{v:,.1f} ha")
+    order = plot_df["label"].tolist()
+    range_colors = [colors.get(cat, "#3E8E7E") for cat in plot_df["category"].tolist()]
+
+    bars = (
+        alt.Chart(plot_df)
+        .mark_bar(cornerRadiusTopRight=7, cornerRadiusBottomRight=7, height=26)
+        .encode(
             y=alt.Y(
-                f"{metric_pick}:Q",
-                title=y_title,
+                "label:N",
+                sort=order,
+                title=None,
+                axis=alt.Axis(
+                    labelFont="Inter, sans-serif",
+                    labelFontSize=12,
+                    labelColor="#1F2A37",
+                    tickSize=0,
+                    domain=False,
+                    labelPadding=8,
+                ),
+            ),
+            x=alt.X(
+                "hectares:Q",
+                title="Hectares (ha)",
                 axis=alt.Axis(
                     titleFont="Inter, sans-serif",
                     titleFontSize=11,
-                    titleColor="#566576",
+                    titleColor="#536273",
                     labelFont="JetBrains Mono, monospace",
                     labelFontSize=11,
-                    labelColor="#566576",
+                    labelColor="#536273",
                     gridColor="rgba(31,42,55,0.08)",
                     domain=False,
                     tickSize=0,
@@ -386,42 +551,149 @@ def build_themed_bar_chart(
             ),
             color=alt.Color(
                 "label:N",
-                scale=alt.Scale(domain=domain, range=range_colors),
+                scale=alt.Scale(domain=order, range=range_colors),
                 legend=None,
             ),
             tooltip=[
                 alt.Tooltip("label:N", title="Category"),
                 alt.Tooltip("hectares:Q", title="Hectares (ha)", format=".2f"),
-                alt.Tooltip("percent:Q", title="Percent (%)", format=".2f"),
+                alt.Tooltip("percent:Q", title="Share of valid AOI (%)", format=".2f"),
             ],
         )
-        .properties(height=300, background="transparent")
+    )
+
+    labels = (
+        alt.Chart(plot_df)
+        .mark_text(
+            align="left",
+            dx=6,
+            font="JetBrains Mono, monospace",
+            fontSize=11,
+            fontWeight="bold",
+            color="#1F2A37",
+        )
+        .encode(
+            y=alt.Y("label:N", sort=order),
+            x=alt.X("hectares:Q"),
+            text="ha_text:N",
+        )
+    )
+
+    max_ha = float(plot_df["hectares"].max()) if not plot_df.empty else 1.0
+    x_pad = max(10.0, max_ha * 1.24)
+    return (
+        (bars + labels)
+        .encode(x=alt.X("hectares:Q", scale=alt.Scale(domain=[0, x_pad]), title="Hectares (ha)"))
+        .properties(height=max(240, 44 * len(plot_df)), background="transparent")
         .configure_view(strokeOpacity=0)
     )
-    return chart
 
 
-def render_validation_tiles(overall: pd.Series):
-    items = [
-        ("Accuracy", float(overall.get("overall_accuracy", 0)), "#3E8E7E", "Overall share correct"),
-        ("Precision", float(overall.get("precision_macro", 0)), "#2F7366", "Macro positive fidelity"),
-        ("Recall", float(overall.get("recall_macro", 0)), "#4793B8", "Macro detection rate"),
-        ("F1 Score", float(overall.get("f1_macro", 0)), "#8EC5E6", "Precision–recall balance"),
-        ("Kappa", float(overall.get("cohen_kappa", 0)), "#E9B872", "Agreement above chance"),
+def render_flow_table(filtered_stats: pd.DataFrame, colors: Dict[str, str]):
+    """Simple-words 'From → To' table matching pipeline transition rules."""
+    rows_html = []
+    for _, r in filtered_stats.sort_values("hectares", ascending=False).iterrows():
+        cat = str(r["category"])
+        ha = float(r["hectares"])
+        pct = float(r["percent"])
+        meta = CATEGORY_META.get(cat, {"icon": "📍", "from_to": cat.title(), "impact": ""})
+        accent = colors.get(cat, "#3E8E7E")
+        rows_html.append(
+            f'<tr style="--row-accent:{accent};">'
+            f'<td><strong>{meta["icon"]} {html.escape(meta["from_to"])}</strong>'
+            f'<div style="font-size:0.78rem;color:var(--muted);margin-top:2px;">{html.escape(cat.title())} — {html.escape(meta["impact"])}</div></td>'
+            f'<td class="num">{ha:,.1f} ha</td>'
+            f'<td class="num">≈ {ha_to_fields(ha):,} fields</td>'
+            f'<td class="num">{pct:.2f}%</td>'
+            f'</tr>'
+        )
+    st.markdown(
+        '<table class="eo-flow-table">'
+        "<thead><tr><th>Transition (From → To)</th><th class='num'>Area</th>"
+        "<th class='num'>Football fields</th><th class='num'>% of AOI</th></tr></thead>"
+        f"<tbody>{''.join(rows_html)}</tbody>"
+        "</table>",
+        unsafe_allow_html=True,
+    )
+
+
+def render_validation_gauge_and_tiles(overall: pd.Series, cm_path: Path):
+    """Big circular accuracy gauge + plain-English verdict + 4 metric tiles."""
+    acc = float(overall.get("overall_accuracy", 0.0))
+    acc_pct = acc * 100.0
+    n_samples = int(round(float(overall.get("n_samples", 0.0))))
+
+    if cm_path.exists():
+        cm_df = pd.read_csv(cm_path, index_col=0)
+        matched = int(np.trace(cm_df.values))
+        total_cm = int(cm_df.values.sum())
+    else:
+        total_cm = n_samples
+        matched = int(round(acc * total_cm))
+
+    st.markdown(
+        f"""
+        <div class="eo-gauge-wrap">
+          <div class="eo-gauge" style="--eo-gauge-target:{acc_pct:.1f};">
+            <div class="eo-gauge-inner">
+              <div class="eo-gauge-num">{acc_pct:.1f}%</div>
+              <div class="eo-gauge-sub">Accuracy</div>
+            </div>
+          </div>
+          <div class="eo-gauge-copy">
+            <h4>{matched} of {total_cm} checked spots matched our map</h4>
+            <p>
+              We checked <strong>{total_cm} random satellite pixels</strong> by hand against
+              high-resolution reference imagery. Exact matches across all classes equal
+              <strong>{acc_pct:.1f}%</strong> — honest transparency showing both strengths
+              (like water &amp; built-up detection) and where seasonal soil or crops confuse
+              simple thresholds.
+            </p>
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    tiles = [
+        (
+            "Precision",
+            float(overall.get("precision_macro", 0.0)),
+            "#2D6F63",
+            "When our map flags a change, how often that spot truly changed.",
+        ),
+        (
+            "Recall",
+            float(overall.get("recall_macro", 0.0)),
+            "#2F7199",
+            "Of all real changes checked on the ground, how many our map caught.",
+        ),
+        (
+            "F1 Score",
+            float(overall.get("f1_macro", 0.0)),
+            "#8EC5E6",
+            "Balanced average combining precision and recall into one score.",
+        ),
+        (
+            "Kappa",
+            float(overall.get("cohen_kappa", 0.0)),
+            "#E9B872",
+            "Agreement above random guessing (0 = chance, 1 = perfect match).",
+        ),
     ]
-    tiles = []
-    for label, val, accent, foot in items:
-        tiles.append(
+    tiles_html = []
+    for label, val, accent, desc in tiles:
+        tiles_html.append(
             f'<div class="eo-metric-card" style="--card-accent:{accent};--chip-bg:{hex_to_tint(accent, 0.14)};">'
             f'<div class="eo-metric-top">'
             f'<span class="eo-metric-label">{html.escape(label)}</span>'
             f'<span class="eo-pct-chip">{val * 100:.1f}%</span>'
             f'</div>'
             f'<div class="eo-metric-value">{val:.3f}</div>'
-            f'<div class="eo-metric-foot">{html.escape(foot)}</div>'
+            f'<div class="eo-metric-foot">{html.escape(desc)}</div>'
             f'</div>'
         )
-    st.markdown('<div class="eo-val-grid">' + "".join(tiles) + "</div>", unsafe_allow_html=True)
+    st.markdown('<div class="eo-val-tiles">' + "".join(tiles_html) + "</div>", unsafe_allow_html=True)
 
 
 def render_footer():
@@ -432,7 +704,7 @@ def render_footer():
             <span class="eo-footer-brand">SIBT</span> · Satellite Image-Based Land Transformation Detection
           </div>
           <div class="eo-footer-mono">
-            Data source: Sentinel-2 L2A via Microsoft Planetary Computer · Precomputed offline
+            Data source: Sentinel-2 L2A via Microsoft Planetary Computer · Free &amp; open data
           </div>
         </div>
         """,
@@ -442,10 +714,10 @@ def render_footer():
 
 def main():
     inject_styles()
-    render_hero()
 
     regions_df = load_regions()
     if regions_df.empty:
+        render_hero_banner()
         st.error(
             "No precomputed data found in `data/landchange.db`. "
             "Run `python -m pipeline.run_pipeline` offline first."
@@ -453,7 +725,7 @@ def main():
         render_footer()
         return
 
-    # --- Sidebar controls ---
+    # ================= SIDEBAR (always visible, expanded by default) =================
     st.sidebar.markdown(
         """
         <div class="eo-sidebar-brand">
@@ -467,7 +739,7 @@ def main():
         unsafe_allow_html=True,
     )
 
-    st.sidebar.markdown('<div class="eo-sidebar-heading">Area &amp; Dates</div>', unsafe_allow_html=True)
+    st.sidebar.markdown('<div class="eo-sidebar-heading">1 · Region &amp; Dates</div>', unsafe_allow_html=True)
     region_options = {
         row["region"]: f"{row['display_name']} ({row['region']})"
         for _, row in regions_df.iterrows()
@@ -481,7 +753,6 @@ def main():
     bounds = load_bounds(selected_region)
     if not bounds:
         st.error(f"Missing `outputs/{selected_region}/bounds.json`.")
-        render_footer()
         return
 
     before_date = bounds["before_date"]
@@ -491,18 +762,33 @@ def main():
 
     all_categories = bounds.get("categories", [])
     category_colors = bounds.get("category_colors", {})
-    st.sidebar.markdown('<div class="eo-sidebar-heading">Layers</div>', unsafe_allow_html=True)
+    st.sidebar.markdown('<div class="eo-sidebar-heading">2 · Category Toggles</div>', unsafe_allow_html=True)
     selected_categories = st.sidebar.multiselect(
-        "Change Categories",
+        "Show change categories",
         options=all_categories,
         default=all_categories,
+        help="Toggle layers on or off across the map, legend, charts, and flow table.",
+    )
+
+    st.sidebar.markdown('<div class="eo-sidebar-heading">How to use</div>', unsafe_allow_html=True)
+    st.sidebar.markdown(
+        """
+        <div class="eo-sidebar-box">
+          <ol>
+            <li><strong>Pick a region</strong> above to load its satellite pair.</li>
+            <li><strong>Drag the slider</strong> in the hero to compare before &amp; after.</li>
+            <li><strong>Toggle categories</strong> to filter the map and charts.</li>
+          </ol>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
 
     reg_info = bounds.get("registration", {})
     st.sidebar.markdown('<div class="eo-sidebar-heading">Scene &amp; Grid Info</div>', unsafe_allow_html=True)
     st.sidebar.markdown(
         f"""
-        <div class="eo-scene-card">
+        <div class="eo-sidebar-box">
           <div class="eo-scene-row">
             <span class="eo-scene-key">CRS</span>
             <span class="eo-scene-val">{html.escape(str(bounds['crs']))}</span>
@@ -514,10 +800,6 @@ def main():
           <div class="eo-scene-row">
             <span class="eo-scene-key">Valid AOI</span>
             <span class="eo-scene-val">{bounds['valid_hectares']:.1f} ha ({bounds['valid_percent']:.1f}%)</span>
-          </div>
-          <div class="eo-scene-row">
-            <span class="eo-scene-key">Min Patch</span>
-            <span class="eo-scene-val">{bounds['min_change_area_ha']} ha</span>
           </div>
           <div class="eo-scene-row">
             <span class="eo-scene-key">Reg. Shift</span>
@@ -532,88 +814,80 @@ def main():
         unsafe_allow_html=True,
     )
 
+    # Precompute slices from real SQLite stats
     stats_df = load_change_stats(selected_region)
     filtered_stats = stats_df[stats_df["category"].isin(selected_categories)].copy()
     valid_ha = float(bounds.get("valid_hectares", 0.0))
-    total_change_ha = float(filtered_stats["hectares"].sum()) if not filtered_stats.empty else 0.0
-    total_change_pct = (total_change_ha / valid_ha * 100.0) if valid_ha > 0 else 0.0
 
-    # --- Region banner + KPI strip (shared context above tabs) ---
-    render_region_strip(bounds, before_date, after_date)
-    render_overview_kpis(
-        before_date,
-        after_date,
-        valid_ha,
-        float(bounds["valid_percent"]),
-        total_change_ha,
-        total_change_pct,
-        reg_info,
-    )
+    # ================= FIRST IMPRESSION HERO =================
+    render_hero_banner()
 
-    # --- Rounded Pill Tabs ---
-    tab_compare, tab_map, tab_stats, tab_val, tab_about = st.tabs(
-        ["Compare", "Change Map", "Statistics", "Validation", "About"]
-    )
-
-    # ================= TAB 1: COMPARE =================
-    with tab_compare:
-        render_section_header(
-            "Before / After Imagery",
-            "Drag the divider across true-color Sentinel-2 previews to inspect visual change.",
-        )
-        with st.container(border=True, key="card_slider"):
-            before_path = OUTPUTS_DIR / selected_region / "before_rgb.png"
-            after_path = OUTPUTS_DIR / selected_region / "after_rgb.png"
-            if before_path.exists() and after_path.exists():
-                before_img = Image.open(before_path).convert("RGB")
-                after_img = Image.open(after_path).convert("RGB")
-                image_comparison(
-                    img1=before_img,
-                    img2=after_img,
-                    label1=f"Before ({before_date})",
-                    label2=f"After ({after_date})",
-                    width=920,
-                    starting_position=50,
-                    show_labels=True,
-                    make_responsive=True,
-                    in_memory=True,
-                )
-                st.caption(
-                    f"Source: Sentinel-2 L2A via Microsoft Planetary Computer • "
-                    f"Dates: {before_date} vs {after_date} • Natural-color RGB (B04/B03/B02, 2–98% stretch)."
-                )
-            else:
-                st.warning("RGB preview images not found.")
-
+    # REAL before/after swipe comparison directly under hero title (with 1.5s scan beam)
+    with st.container(border=True, key="hero_slider_card"):
         st.markdown(
-            '<div class="eo-callout sage">'
-            "<strong>Quick tip:</strong> Switch to <strong>Change Map</strong> to overlay filtered "
-            "change masks on OpenStreetMap or Esri satellite tiles, and open <strong>Statistics</strong> "
-            "for hectares, percentages, and the indicative environmental impact summary."
-            "</div>",
+            f'<div class="eo-slider-bar">'
+            f'<span class="eo-slider-region">📍 {html.escape(bounds["display_name"])}</span>'
+            f'<span class="eo-slider-hint">↔ Drag the slider</span>'
+            f'</div>',
             unsafe_allow_html=True,
         )
+        before_path = OUTPUTS_DIR / selected_region / "before_rgb.png"
+        after_path = OUTPUTS_DIR / selected_region / "after_rgb.png"
+        if before_path.exists() and after_path.exists():
+            before_img = Image.open(before_path).convert("RGB")
+            after_img = Image.open(after_path).convert("RGB")
+            image_comparison(
+                img1=before_img,
+                img2=after_img,
+                label1=f"Before ({before_date})",
+                label2=f"After ({after_date})",
+                width=1020,
+                starting_position=50,
+                show_labels=True,
+                make_responsive=True,
+                in_memory=True,
+            )
+            st.caption(
+                f"Real Sentinel-2 L2A imagery · Before ({before_date}) vs After ({after_date}) · "
+                f"Source: Microsoft Planetary Computer · Natural-color RGB (B04/B03/B02)"
+            )
+        else:
+            st.warning("Preview images for this region were not found in outputs/.")
 
-    # ================= TAB 2: CHANGE MAP =================
+    # 4 big headline count-up cards from SQLite DB
+    render_headline_cards(stats_df, valid_ha, category_colors)
+
+    # 30-second tour + Plain-English Key Findings
+    with st.expander("🧭 Take the 30-second tour"):
+        tc1, tc2, tc3 = st.columns(3)
+        tc1.markdown("**1 · Pick a region**\n\nUse the sidebar to switch between Greater Noida West and Varthur–Whitefield, Bengaluru.")
+        tc2.markdown("**2 · Drag the slider**\n\nSlide the divider on the satellite photo above to spot new buildings, roads, and shrinking lakes.")
+        tc3.markdown("**3 · Toggle categories**\n\nTurn change layers on or off in the sidebar to inspect each type on the **Change Map** and **Statistics** tabs.")
+
+    render_key_findings(stats_df, valid_ha, bounds["display_name"], before_date, after_date)
+
+    # ================= PILL TABS =================
+    tab_map, tab_stats, tab_val, tab_about = st.tabs(
+        ["Change Map", "Statistics", "Validation", "About & limitations"]
+    )
+
+    # --- TAB 1: CHANGE MAP ---
     with tab_map:
         render_section_header(
-            "Spatial Change Overlay",
-            "Interactive map aligned to the 10 m UTM grid; filter categories from the sidebar.",
+            "Where did the land change?",
+            "Coloured patches show changes of at least 0.5 ha (~70% of a football field).",
         )
         with st.container(border=True, key="card_map"):
             if selected_categories:
-                st.markdown(
-                    render_legend_html(selected_categories, category_colors),
-                    unsafe_allow_html=True,
-                )
+                render_legend_cards(selected_categories, stats_df, category_colors)
             else:
                 st.markdown(
-                    '<div class="eo-callout sky">Select at least one change category in the sidebar '
-                    "to display overlay masks on the map.</div>",
+                    '<div class="eo-callout sky"><strong>No layers selected.</strong> '
+                    "Pick one or more categories in the sidebar to display them on the map.</div>",
                     unsafe_allow_html=True,
                 )
 
-            f_bounds = bounds["folium_bounds"]  # [[south, west], [north, east]]
+            f_bounds = bounds["folium_bounds"]
             center_lat = (f_bounds[0][0] + f_bounds[1][0]) / 2.0
             center_lon = (f_bounds[0][1] + f_bounds[1][1]) / 2.0
 
@@ -650,62 +924,58 @@ def main():
             folium.LayerControl().add_to(m)
             m.fit_bounds(f_bounds)
             st_folium(m, width=None, height=500, returned_objects=[])
-
             st.caption(
-                f"Source: Sentinel-2 L2A ({before_date} → {after_date}) • "
-                f"Grid: {bounds['crs']} @ {bounds['resolution_m']} m • "
-                "Toggle base layers via the control in the top-right corner."
+                f"Dates: {before_date} → {after_date} · Source: Sentinel-2 L2A (Microsoft Planetary Computer) · "
+                "Switch between street map and satellite tiles using the top-right layer button."
             )
 
-        if selected_categories:
-            render_section_header("Selected Category Breakdown")
-            render_category_cards(filtered_stats, category_colors)
-
-    # ================= TAB 3: STATISTICS =================
+    # --- TAB 2: STATISTICS ---
     with tab_stats:
         render_section_header(
-            "Change Area Statistics",
-            "Precomputed pixel counts (10 m × 10 m = 0.01 ha) stored in SQLite.",
+            "How much changed, and what did it turn into?",
+            "Consistent category colours match the map overlay, legend, and charts.",
         )
 
         if filtered_stats.empty:
             st.markdown(
-                '<div class="eo-callout sky">No categories selected or no statistics available.</div>',
+                '<div class="eo-callout sky"><strong>Nothing selected yet.</strong> '
+                "Turn on at least one category in the sidebar to view charts and flows.</div>",
                 unsafe_allow_html=True,
             )
         else:
-            render_category_cards(filtered_stats, category_colors)
+            col_donut, col_bar = st.columns([1, 1.25], gap="medium")
+            with col_donut:
+                with st.container(border=True, key="card_donut"):
+                    st.markdown("**Share of detected change**")
+                    if float(filtered_stats["hectares"].sum()) > 0:
+                        st.altair_chart(
+                            build_donut_chart(filtered_stats, category_colors),
+                            width="stretch",
+                        )
+                    else:
+                        st.info("Selected categories have 0.0 ha detected in this region.")
+                    st.caption("Percentages show each category's share of the selected change total.")
 
-            col_tbl, col_chart = st.columns([1, 1.35], gap="medium")
-            with col_tbl:
-                with st.container(border=True, key="card_stats_table"):
-                    st.markdown("**Summary Table**")
-                    display_df = filtered_stats.copy()
-                    display_df["category"] = display_df["category"].str.title()
-                    display_df = display_df.rename(
-                        columns={
-                            "category": "Category",
-                            "hectares": "Hectares (ha)",
-                            "percent": "Percent (%)",
-                        }
+            with col_bar:
+                with st.container(border=True, key="card_hbar"):
+                    st.markdown("**Hectares per category (sorted largest first)**")
+                    st.altair_chart(
+                        build_horizontal_bar_chart(filtered_stats, category_colors),
+                        width="stretch",
                     )
-                    st.dataframe(display_df, width="stretch", hide_index=True)
-                    st.caption("Minimum-area filter: connected patches smaller than 0.5 ha removed.")
+                    st.caption("1 hectare = 10,000 m² ≈ 1.4 standard football fields.")
 
-            with col_chart:
-                with st.container(border=True, key="card_stats_chart"):
-                    metric_pick = st.radio(
-                        "Chart metric",
-                        ["hectares", "percent"],
-                        horizontal=True,
-                        key="chart_metric",
-                    )
-                    chart = build_themed_bar_chart(filtered_stats, metric_pick, category_colors)
-                    st.altair_chart(chart, width="stretch")
-                    st.caption("Bar colours match the map overlay and legend chips exactly.")
+            render_section_header(
+                "From → To transitions in simple words",
+                "Each row reflects the exact rule-based land-cover change category.",
+            )
+            with st.container(border=True, key="card_flow"):
+                render_flow_table(filtered_stats, category_colors)
 
-        # Before vs After class totals
-        with st.expander("Before vs After Land Cover Totals (hectares)"):
+        with st.expander("ℹ️ Quick glossary — NDVI, hectare, accuracy, precision, recall, kappa"):
+            render_glossary()
+
+        with st.expander("📊 Net before vs after land-cover totals (hectares)"):
             b_cls = bounds.get("before_class_ha", {})
             a_cls = bounds.get("after_class_ha", {})
             lc_rows = []
@@ -714,47 +984,33 @@ def main():
                 ah = a_cls.get(k, 0.0)
                 lc_rows.append(
                     {
-                        "Class": k.title(),
+                        "Land cover class": k.title(),
                         f"Before ({before_date}) ha": round(bh, 2),
                         f"After ({after_date}) ha": round(ah, 2),
-                        "Delta (ha)": round(ah - bh, 2),
+                        "Net change (ha)": round(ah - bh, 2),
                     }
                 )
             st.dataframe(pd.DataFrame(lc_rows), width="stretch", hide_index=True)
 
-        # Indicative Environmental Impact Summary
-        render_section_header(
-            "Environmental Impact Summary (Indicative)",
-            "Heuristic screening notes derived directly from the detected transition areas.",
+        st.markdown(
+            '<div class="eo-callout sand">'
+            "<strong>Indicative note:</strong> These numbers come from transparent 10 m satellite thresholds. "
+            "They are helpful for screening where land is changing fast, but are <strong>not</strong> "
+            "field-verified ecological or legal environmental impact assessments."
+            "</div>",
+            unsafe_allow_html=True,
         )
-        with st.container(border=True, key="card_impact"):
-            st.markdown(
-                '<div class="eo-callout sand">'
-                "<strong>Indicative screening only:</strong> The points below summarize spectral "
-                "rule-based pixel changes at 10 m resolution. They are <strong>not</strong> "
-                "field-verified ecological, hydrological, or regulatory environmental impact assessments."
-                "</div>",
-                unsafe_allow_html=True,
-            )
-            bullets = build_indicative_summary(
-                stats_df, valid_ha, bounds["display_name"], before_date, after_date
-            )
-            items_html = "".join(
-                f'<li class="eo-impact-item">{inline_md_to_html(b)}</li>' for b in bullets
-            )
-            st.markdown(f'<ul class="eo-impact-list">{items_html}</ul>', unsafe_allow_html=True)
 
-    # ================= TAB 4: VALIDATION =================
+    # --- TAB 3: VALIDATION ---
     with tab_val:
         render_section_header(
-            "Validation & Quality Assurance",
-            "Stratified random accuracy assessment and satellite scene provenance.",
+            "How trustworthy is our map?",
+            "Honest accuracy check against manually inspected reference points.",
         )
 
         val_df = load_validation_metrics()
         samples_all = load_validation_samples()
         samples_reg = load_validation_samples(selected_region)
-
         n_total = len(samples_all)
         n_labelled = (
             int(samples_all["true_label"].fillna("").astype(str).str.strip().ne("").sum())
@@ -762,51 +1018,52 @@ def main():
             else 0
         )
 
-        with st.container(border=True, key="card_val_status"):
-            st.markdown(
-                f"**Manual labelling progress:** `{n_labelled} / {n_total}` stratified random points labelled"
-            )
-            st.progress(n_labelled / n_total if n_total else 0.0)
-
-            if val_df.empty:
+        if val_df.empty:
+            with st.container(border=True, key="card_val_pending"):
+                st.markdown(f"**Manual labelling progress:** `{n_labelled} / {n_total}` spots checked")
+                st.progress(n_labelled / n_total if n_total else 0.0)
                 st.markdown(
                     '<div class="eo-callout sage">'
-                    "<strong>Validation metrics are pending manual labelling.</strong> No metrics are fabricated.<br><br>"
-                    "1. Open <code class='eo-mono'>data/validation_points.csv</code> (includes Google Maps satellite links).<br>"
-                    "2. Visually inspect each point and fill the <code class='eo-mono'>true_label</code> column.<br>"
-                    "3. Run <code class='eo-mono'>python -m pipeline.validate</code> to compute accuracy, "
-                    "precision, recall, F1, Cohen's kappa, and the confusion matrix."
+                    "<strong>Validation metrics pending manual labelling.</strong> No numbers are fabricated. "
+                    "Fill <code class='eo-mono'>true_label</code> in <code class='eo-mono'>data/validation_points.csv</code> "
+                    "and run <code class='eo-mono'>python -m pipeline.validate</code>."
                     "</div>",
                     unsafe_allow_html=True,
                 )
-
-        if not val_df.empty:
+        else:
             overall = val_df[val_df["region"] == "overall"].set_index("metric")["value"]
-            if not overall.empty:
-                render_section_header("Overall Accuracy Metrics")
-                render_validation_tiles(overall)
-
             cm_path = OUTPUTS_DIR / "confusion_matrix_overall.csv"
+            with st.container(border=True, key="card_val_gauge"):
+                st.markdown(
+                    f"**Manual checks completed:** `{n_labelled} / {n_total}` stratified random spots"
+                )
+                st.progress(n_labelled / n_total if n_total else 0.0)
+                st.write("")
+                render_validation_gauge_and_tiles(overall, cm_path)
+
             if cm_path.exists():
+                render_section_header("Confusion matrix")
                 with st.container(border=True, key="card_cm"):
-                    st.markdown("**Confusion Matrix (rows = true label, columns = predicted label)**")
                     st.dataframe(pd.read_csv(cm_path, index_col=0), width="stretch")
                     st.markdown(
                         '<div class="eo-callout sky">'
-                        "<strong>How to read this matrix:</strong> Diagonal cells show points where "
-                        "the pipeline's predicted class matches the manual reference label. Off-diagonal "
-                        "cells highlight confusion between similar classes (for example, bare soil vs. "
-                        "built-up land or cropland vs. vegetation)."
+                        "<strong>How to read this:</strong> Each row is what a human saw on the ground "
+                        "(<em>true label</em>), and each column is what our map predicted. Numbers on the "
+                        "<strong>diagonal</strong> are exact matches; off-diagonal numbers show where "
+                        "similar classes (like dry soil vs. built-up land, or crops vs. trees) got mixed up."
                         "</div>",
                         unsafe_allow_html=True,
                     )
 
-            with st.expander("All Stored Validation Rows (`validation` table)"):
+            with st.expander("See validation scores broken down by region"):
                 st.dataframe(val_df, width="stretch", hide_index=True)
 
+        with st.expander("ℹ️ What do accuracy, precision, recall, and kappa mean?"):
+            render_glossary()
+
         render_section_header(
-            f"Stratified Sample Points — {bounds['display_name']}",
-            "Circle colours match each point's predicted change category.",
+            f"Checked spots on the map — {bounds['display_name']}",
+            "Each dot matches its predicted change category colour.",
         )
         if not samples_reg.empty:
             with st.container(border=True, key="card_val_map"):
@@ -833,54 +1090,54 @@ def main():
                         fill=True,
                         fill_color=color,
                         fill_opacity=0.92,
-                        tooltip=f"pred: {r['predicted_label']} | true: {tl}",
+                        tooltip=f"Map: {r['predicted_label']} | Ground: {tl}",
                     ).add_to(vmap)
                 vmap.fit_bounds(bounds["folium_bounds"])
-                st_folium(vmap, width=None, height=360, returned_objects=[], key="val_map")
-                st.caption("Points are generated reproducibly with seed 42 from valid AOI pixels.")
+                st_folium(vmap, width=None, height=340, returned_objects=[], key="val_map")
+                st.caption("Hover any circle to compare the map's label with the manual check.")
 
-            with st.expander("View Sample Points Table"):
-                st.dataframe(samples_reg, width="stretch", hide_index=True)
-
-        render_section_header("Scene Provenance & Registration Log")
-        scenes_df = load_scenes(selected_region)
-        if not scenes_df.empty:
-            with st.container(border=True, key="card_scenes"):
+        with st.expander("Scene provenance & registration log"):
+            scenes_df = load_scenes(selected_region)
+            if not scenes_df.empty:
                 st.dataframe(scenes_df, width="stretch", hide_index=True)
 
-    # ================= TAB 5: ABOUT =================
+    # --- TAB 4: ABOUT & LIMITATIONS ---
     with tab_about:
         render_section_header(
-            "Pipeline Methodology",
-            "How offline Sentinel-2 scenes are turned into change maps and area statistics.",
+            "About this project & honest limitations",
+            "How the maps are built — and what satellite pixels can and cannot tell us.",
         )
-        with st.container(border=True, key="card_method"):
+
+        st.markdown(
+            f'<div class="eo-callout sand">'
+            f"<strong>Season-difference caveat:</strong> Even dry-season dates rarely fall on the exact "
+            f"same day of the year. For <strong>{html.escape(bounds['display_name'])}</strong>, the two "
+            f"images are from <strong>{before_date}</strong> and <strong>{after_date}</strong> "
+            f"({day_of_year_gap(before_date, after_date)} calendar days apart). Differences in rainfall, "
+            f"harvest timing, or soil dryness can make farmland or vacant plots shift colour even when "
+            f"no permanent building was constructed."
+            f"</div>",
+            unsafe_allow_html=True,
+        )
+
+        with st.container(border=True, key="card_about_simple"):
             st.markdown(
                 """
-- **Imagery:** Sentinel-2 L2A surface reflectance from Microsoft Planetary Computer STAC API.
-- **Bands:** `B03`, `B04`, `B08`, `B11` for spectral indices; `SCL` for cloud/shadow masking; `B02` fetched strictly for true-color RGB preview.
-- **Reflectance Offset:** Handles Sentinel-2 processing baseline `>= 04.00` (`+1000` DN offset) when scaling to `[0, 1]`.
-- **Registration:** OpenCV phase correlation (`cv2.phaseCorrelate`) on NIR (`B08`) with Hanning window; shifts `> 0.5 px` are corrected with affine warp.
-- **Indices:**
-  - `NDVI = (B08 - B04) / (B08 + B04)`
-  - `MNDWI = (B03 - B11) / (B03 + B11)`
-  - `NDBI = (B11 - B08) / (B11 + B08)`
-- **Rule-based classification (per date, priority order):**
-  1. `water`: `MNDWI > 0.1`
-  2. `built-up`: `NDBI > 0.0` and `NDVI < 0.2`
-  3. `vegetation`: `NDVI > 0.5`
-  4. `cropland/sparse veg`: `0.2 <= NDVI <= 0.5`
-  5. `bare`: remaining valid pixels
-- **Change filter:** 8-connected components smaller than `0.5 ha` (`50` pixels at 10 m) are removed per category.
-- **Area calculation:** `pixel_count × 0.01 ha`.
+**How it works in 4 plain steps:**
+1. **Fetch clean satellite images:** We download two nearly cloud-free Sentinel-2 scenes (~5×5 km) from Microsoft Planetary Computer.
+2. **Align the grids:** Both dates are snapped to the same 10 m grid, and OpenCV checks/fixes any tiny shift between them.
+3. **Classify every pixel:** Simple, transparent spectral formulas (**NDVI** for plants, **MNDWI** for water, **NDBI** for buildings) label each pixel.
+4. **Filter noise & measure area:** Tiny speckles under **0.5 ha** are removed, and every remaining pixel counts as **0.01 ha**.
                 """
             )
 
         limits_path = ROOT / "DATASET_LIMITATIONS.md"
         if limits_path.exists():
-            render_section_header("Dataset & Method Limitations")
             with st.container(border=True, key="card_limits"):
                 st.markdown(limits_path.read_text(encoding="utf-8"))
+
+        with st.expander("ℹ️ Plain-English glossary"):
+            render_glossary()
 
     render_footer()
 
