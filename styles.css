@@ -1,0 +1,937 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap");
+
+:root {
+  --bg-paper: #F7F5F0;
+  --surface: #FFFFFF;
+  --border: rgba(31, 42, 55, 0.08);
+  --border-strong: rgba(31, 42, 55, 0.14);
+  --shadow: 0 6px 24px rgba(31, 42, 55, 0.06);
+  --shadow-hover: 0 12px 32px rgba(31, 42, 55, 0.10);
+  --primary: #3E8E7E;
+  --primary-deep: #2F7366; /* WCAG AA contrast with #FFFFFF text */
+  --secondary: #8EC5E6;
+  --secondary-deep: #3B7FA8;
+  --accent: #E9B872;
+  --accent-deep: #8A5E1A;
+  --tint-sage: #EAF1EC;
+  --tint-sky: #EEF5FA;
+  --text: #1F2A37;
+  --muted: #566576; /* Slightly deepened from #6B7A8C for crisp AA on light tints */
+  --muted-soft: #6B7A8C;
+  --radius: 16px;
+  --radius-sm: 10px;
+  --font-heading: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* CSS-only integer count-up property for metric cards */
+@property --eo-num {
+  syntax: "<integer>";
+  initial-value: 0;
+  inherits: false;
+}
+
+/* =========================================================
+   Keyframes
+   ========================================================= */
+@keyframes eo-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes eo-gradient-shift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes eo-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes eo-shimmer {
+  0% { background-position: -220% 0; }
+  100% { background-position: 220% 0; }
+}
+
+@keyframes eo-count-up {
+  from { --eo-num: 0; }
+  to { --eo-num: var(--eo-target); }
+}
+
+@keyframes eo-underline-slide {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+/* =========================================================
+   Base App Canvas & Subtle Topographic Contour SVG Pattern
+   ========================================================= */
+.stApp {
+  background-color: var(--bg-paper);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360' viewBox='0 0 360 360' fill='none'%3E%3Cg stroke='%231F2A37' stroke-opacity='0.045' stroke-width='1.15'%3E%3Cpath d='M-20 48 C40 18, 95 78, 160 52 C225 26, 285 88, 380 48'/%3E%3Cpath d='M-20 96 C55 62, 110 124, 185 94 C250 68, 300 130, 380 96'/%3E%3Cpath d='M-20 148 C35 112, 120 176, 195 142 C260 112, 315 170, 380 148'/%3E%3Cpath d='M-20 206 C60 170, 130 232, 210 198 C275 170, 325 224, 380 206'/%3E%3Cpath d='M-20 264 C45 232, 115 292, 190 258 C258 228, 312 288, 380 264'/%3E%3Cpath d='M-20 322 C52 292, 122 346, 204 316 C270 290, 320 342, 380 322'/%3E%3Cellipse cx='106' cy='112' rx='46' ry='28' transform='rotate(-14 106 112)'/%3E%3Cellipse cx='106' cy='112' rx='26' ry='15' transform='rotate(-14 106 112)'/%3E%3Cellipse cx='262' cy='238' rx='54' ry='32' transform='rotate(12 262 238)'/%3E%3Cellipse cx='262' cy='238' rx='30' ry='17' transform='rotate(12 262 238)'/%3E%3C/g%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 360px 360px;
+  color: var(--text);
+  font-family: var(--font-body);
+}
+
+/* Hide default Streamlit menu, footer, decoration & deploy bar;
+   keep header transparent so the sidebar reopen chevron remains accessible. */
+#MainMenu,
+footer,
+[data-testid="stDecoration"],
+[data-testid="stToolbar"],
+[data-testid="stStatusWidget"],
+[data-testid="stAppDeployButton"] {
+  visibility: hidden !important;
+  display: none !important;
+}
+
+header[data-testid="stHeader"] {
+  background: transparent !important;
+  border-bottom: none !important;
+}
+
+.block-container {
+  max-width: 1240px;
+  padding-top: 1.5rem !important;
+  padding-bottom: 2.5rem !important;
+  padding-left: 2rem !important;
+  padding-right: 2rem !important;
+}
+
+/* Global typography mapping */
+html, body, .stApp, p, li, label, span, div {
+  font-family: var(--font-body);
+}
+
+h1, h2, h3, h4,
+.stMarkdown h1, .stMarkdown h2, .stMarkdown h3, .stMarkdown h4 {
+  font-family: var(--font-heading) !important;
+  color: var(--text) !important;
+  letter-spacing: -0.02em;
+}
+
+code, pre, kbd, samp,
+[data-testid="stMetricValue"],
+[data-testid="stDataFrame"] *,
+.eo-mono {
+  font-family: var(--font-mono) !important;
+}
+
+p, li {
+  color: var(--text);
+  line-height: 1.62;
+}
+
+[data-testid="stCaptionContainer"], .stCaption, small {
+  color: var(--muted) !important;
+  font-size: 0.84rem !important;
+}
+
+/* =========================================================
+   Sidebar — Sage Mist
+   ========================================================= */
+section[data-testid="stSidebar"] {
+  background: linear-gradient(180deg, #EAF1EC 0%, #E5EEE8 100%) !important;
+  border-right: 1px solid var(--border);
+}
+
+section[data-testid="stSidebar"] > div {
+  padding-top: 1.4rem;
+}
+
+section[data-testid="stSidebar"] label,
+section[data-testid="stSidebar"] p,
+section[data-testid="stSidebar"] li {
+  color: var(--text) !important;
+}
+
+.eo-sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.25rem 0 1rem 0;
+  margin-bottom: 0.85rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.eo-sidebar-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--primary), var(--secondary));
+  box-shadow: 0 0 0 4px rgba(62, 142, 126, 0.16);
+  flex-shrink: 0;
+}
+
+.eo-sidebar-title {
+  font-family: var(--font-heading);
+  font-weight: 800;
+  font-size: 0.98rem;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.eo-sidebar-sub {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.eo-sidebar-heading {
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--primary-deep);
+  margin: 1.1rem 0 0.5rem 0;
+}
+
+section[data-testid="stSidebar"] [data-baseweb="select"] > div,
+section[data-testid="stSidebar"] [data-baseweb="input"] > div {
+  background-color: #FFFFFF !important;
+  border: 1px solid var(--border-strong) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 2px 8px rgba(31, 42, 55, 0.03);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+section[data-testid="stSidebar"] [data-baseweb="select"] > div:focus-within {
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 3px rgba(62, 142, 126, 0.18) !important;
+}
+
+/* Multiselect chips inside sidebar */
+section[data-testid="stSidebar"] [data-baseweb="tag"] {
+  background-color: var(--tint-sky) !important;
+  border: 1px solid rgba(62, 142, 126, 0.22) !important;
+  border-radius: 999px !important;
+  color: var(--text) !important;
+  font-size: 0.76rem !important;
+  font-weight: 500 !important;
+}
+
+section[data-testid="stSidebar"] [data-baseweb="tag"] span {
+  color: var(--text) !important;
+  font-family: var(--font-body) !important;
+}
+
+.eo-scene-card {
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 0.85rem 0.95rem;
+  box-shadow: 0 4px 14px rgba(31, 42, 55, 0.04);
+  margin-top: 0.35rem;
+}
+
+.eo-scene-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.32rem 0;
+  border-bottom: 1px dashed rgba(31, 42, 55, 0.08);
+  font-size: 0.8rem;
+}
+
+.eo-scene-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.eo-scene-key {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.eo-scene-val {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text);
+  text-align: right;
+}
+
+/* =========================================================
+   Hero Header
+   ========================================================= */
+.eo-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 22px;
+  padding: 2rem 2.2rem 1.75rem 2.2rem;
+  margin-bottom: 1.4rem;
+  background:
+    radial-gradient(circle at 12% 18%, rgba(142, 197, 230, 0.28), transparent 46%),
+    radial-gradient(circle at 88% 82%, rgba(62, 142, 126, 0.22), transparent 48%),
+    radial-gradient(circle at 72% 12%, rgba(233, 184, 114, 0.16), transparent 42%),
+    rgba(255, 255, 255, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  animation: eo-fade-up 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.eo-hero-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.73rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--primary-deep);
+  margin-bottom: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.eo-hero-eyebrow::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 0 3px rgba(62, 142, 126, 0.2);
+}
+
+.eo-hero-title {
+  font-family: var(--font-heading);
+  font-weight: 800;
+  font-size: clamp(1.7rem, 3.2vw, 2.5rem);
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  margin: 0 0 0.65rem 0;
+  background: linear-gradient(110deg, #2D6F63 0%, #3E8E7E 32%, #4793B8 68%, #2D6F63 100%);
+  background-size: 220% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: var(--primary-deep);
+  animation: eo-gradient-shift 9s ease infinite;
+}
+
+.eo-hero-subtitle {
+  font-family: var(--font-body);
+  font-size: 1rem;
+  font-weight: 400;
+  color: var(--muted);
+  margin: 0 0 1.15rem 0;
+  max-width: 72ch;
+}
+
+.eo-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.eo-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.34rem 0.85rem;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 2px 10px rgba(31, 42, 55, 0.05);
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
+  animation: eo-float 4.8s ease-in-out infinite;
+}
+
+.eo-badge:nth-child(2) {
+  animation-delay: 0.65s;
+  background: rgba(234, 241, 236, 0.92);
+}
+
+.eo-badge:nth-child(3) {
+  animation-delay: 1.3s;
+  background: rgba(238, 245, 250, 0.95);
+}
+
+.eo-badge:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(31, 42, 55, 0.09);
+}
+
+.eo-badge-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--primary);
+}
+
+.eo-badge-dot.sky { background: #3E8FB8; }
+.eo-badge-dot.sand { background: #C88B35; }
+
+/* =========================================================
+   Pill Tabs
+   ========================================================= */
+div[data-baseweb="tab-list"] {
+  gap: 0.45rem !important;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.35rem;
+  margin-bottom: 1.25rem !important;
+  box-shadow: 0 4px 18px rgba(31, 42, 55, 0.04);
+  flex-wrap: wrap;
+  width: fit-content;
+  max-width: 100%;
+}
+
+div[data-baseweb="tab-list"] button[data-baseweb="tab"] {
+  font-family: var(--font-heading) !important;
+  font-weight: 600 !important;
+  font-size: 0.88rem !important;
+  color: var(--muted) !important;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 999px !important;
+  padding: 0.48rem 1.15rem !important;
+  margin: 0 !important;
+  height: auto !important;
+  transition: transform 0.2s ease, background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+div[data-baseweb="tab-list"] button[data-baseweb="tab"] p {
+  font-family: var(--font-heading) !important;
+  font-weight: 600 !important;
+  font-size: 0.88rem !important;
+  color: inherit !important;
+  margin: 0 !important;
+}
+
+div[data-baseweb="tab-list"] button[data-baseweb="tab"]:hover {
+  color: var(--text) !important;
+  background: var(--tint-sage) !important;
+  transform: translateY(-1px);
+  box-shadow: 0 3px 10px rgba(31, 42, 55, 0.06);
+}
+
+div[data-baseweb="tab-list"] button[aria-selected="true"] {
+  color: #FFFFFF !important;
+  background: linear-gradient(135deg, var(--primary) 0%, var(--primary-deep) 100%) !important;
+  box-shadow: 0 6px 16px rgba(47, 115, 102, 0.28) !important;
+}
+
+div[data-baseweb="tab-list"] button[aria-selected="true"] p {
+  color: #FFFFFF !important;
+}
+
+/* Remove Streamlit default tab underline */
+div[data-baseweb="tab-highlight"],
+div[data-baseweb="tab-border"] {
+  display: none !important;
+}
+
+/* Smooth fade when tab panels appear */
+div[data-baseweb="tab-panel"] {
+  animation: eo-fade-up 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* =========================================================
+   Section Headings with Animated Gradient Underline
+   ========================================================= */
+.eo-section-head {
+  margin: 0.25rem 0 0.85rem 0;
+}
+
+.eo-section-title {
+  display: inline-block;
+  position: relative;
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: 1.24rem;
+  color: var(--text);
+  letter-spacing: -0.02em;
+  padding-bottom: 0.38rem;
+  margin: 0;
+}
+
+.eo-section-title::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--primary), var(--secondary), var(--accent), var(--primary));
+  background-size: 240% 100%;
+  animation: eo-underline-slide 7s ease infinite;
+}
+
+.eo-section-sub {
+  font-size: 0.9rem;
+  color: var(--muted);
+  margin: 0.32rem 0 0 0;
+}
+
+/* =========================================================
+   Cards (Native Streamlit bordered containers + HTML cards)
+   ========================================================= */
+div[data-testid="stVerticalBlockBorderWrapper"] {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius) !important;
+  box-shadow: var(--shadow) !important;
+  padding: 1.15rem 1.25rem !important;
+  transition: transform 0.24s ease, box-shadow 0.24s ease !important;
+  animation: eo-fade-up 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+div[data-testid="stVerticalBlockBorderWrapper"]:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-hover) !important;
+}
+
+/* Shimmer skeleton behind embedded slider / map iframes while loading */
+div[class*="st-key-card_slider"] iframe,
+div[class*="st-key-card_map"] iframe,
+div[class*="st-key-card_val_map"] iframe {
+  border-radius: 12px !important;
+  background: linear-gradient(90deg, #F0EDE6 25%, #FAF9F6 50%, #F0EDE6 75%);
+  background-size: 220% 100%;
+  animation: eo-shimmer 1.8s ease-in-out infinite, eo-fade-up 0.5s ease both;
+}
+
+div[class*="st-key-card_map"] iframe,
+div[class*="st-key-card_val_map"] iframe {
+  border: 1px solid var(--border) !important;
+}
+
+/* Soft tinted section callouts */
+.eo-callout {
+  border-radius: 14px;
+  padding: 0.95rem 1.15rem;
+  margin: 0.75rem 0;
+  border: 1px solid var(--border);
+  font-size: 0.91rem;
+  line-height: 1.58;
+  color: var(--text);
+}
+
+.eo-callout.sage {
+  background: var(--tint-sage);
+  border-left: 4px solid var(--primary);
+}
+
+.eo-callout.sky {
+  background: var(--tint-sky);
+  border-left: 4px solid var(--secondary-deep);
+}
+
+.eo-callout.sand {
+  background: #FBF4E7;
+  border-left: 4px solid var(--accent);
+}
+
+.eo-callout strong {
+  color: var(--text);
+}
+
+/* Region banner strip */
+.eo-region-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  background: linear-gradient(120deg, rgba(234, 241, 236, 0.8), rgba(238, 245, 250, 0.85));
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 0.85rem 1.15rem;
+  margin-bottom: 1.05rem;
+  animation: eo-fade-up 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.eo-region-name {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: 1.08rem;
+  color: var(--text);
+}
+
+.eo-region-desc {
+  font-size: 0.86rem;
+  color: var(--muted);
+  margin-top: 0.12rem;
+}
+
+.eo-region-date-chip {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--primary-deep);
+  background: #FFFFFF;
+  border: 1px solid rgba(62, 142, 126, 0.22);
+  border-radius: 999px;
+  padding: 0.32rem 0.78rem;
+  white-space: nowrap;
+}
+
+/* =========================================================
+   Custom Metric Cards (Overview + Per-Category)
+   ========================================================= */
+.eo-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.95rem;
+  margin-bottom: 1.25rem;
+}
+
+.eo-cat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.95rem;
+  margin: 0.65rem 0 1.25rem 0;
+}
+
+.eo-val-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.85rem;
+  margin: 0.65rem 0 1.2rem 0;
+}
+
+.eo-metric-card {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.05rem 1.15rem 1rem 1.15rem;
+  box-shadow: var(--shadow);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease;
+  animation: eo-fade-up 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.eo-metric-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: var(--card-accent, var(--primary));
+}
+
+.eo-metric-card:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-hover);
+}
+
+/* Staggered fade-up delays */
+.eo-metric-card:nth-child(1) { animation-delay: 0.04s; }
+.eo-metric-card:nth-child(2) { animation-delay: 0.10s; }
+.eo-metric-card:nth-child(3) { animation-delay: 0.16s; }
+.eo-metric-card:nth-child(4) { animation-delay: 0.22s; }
+.eo-metric-card:nth-child(5) { animation-delay: 0.28s; }
+.eo-metric-card:nth-child(6) { animation-delay: 0.34s; }
+
+.eo-metric-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  margin-bottom: 0.5rem;
+}
+
+.eo-metric-label {
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.055em;
+}
+
+.eo-pct-chip {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--chip-bg, var(--tint-sage));
+  border: 1px solid rgba(31, 42, 55, 0.09);
+  border-radius: 999px;
+  padding: 0.16rem 0.55rem;
+  white-space: nowrap;
+}
+
+.eo-metric-value {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 1.55rem;
+  line-height: 1.18;
+  color: var(--text);
+  letter-spacing: -0.02em;
+  display: flex;
+  align-items: baseline;
+  gap: 0.2rem;
+}
+
+.eo-metric-unit {
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.eo-metric-foot {
+  font-size: 0.78rem;
+  color: var(--muted);
+  margin-top: 0.35rem;
+}
+
+/* Pure-CSS integer count-up with safe fallback */
+.eo-count-int {
+  counter-reset: eo-num var(--eo-num);
+  animation: eo-count-up 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@supports (counter-reset: eo-num 1) {
+  .eo-count-int > .eo-count-fallback {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .eo-count-int::before {
+    content: counter(eo-num);
+  }
+}
+
+/* =========================================================
+   Legend Chips (exact match to pipeline overlay colors)
+   ========================================================= */
+.eo-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.2rem 0 0.85rem 0;
+}
+
+.eo-legend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.28rem 0.72rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 2px 8px rgba(31, 42, 55, 0.04);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.eo-legend-chip:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 12px rgba(31, 42, 55, 0.08);
+}
+
+.eo-legend-swatch {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  border: 1px solid rgba(31, 42, 55, 0.18);
+}
+
+/* =========================================================
+   Impact Summary Bullets Card
+   ========================================================= */
+.eo-impact-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.6rem 0 0 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.eo-impact-item {
+  background: rgba(247, 245, 240, 0.72);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--primary);
+  border-radius: 11px;
+  padding: 0.7rem 0.95rem;
+  font-size: 0.89rem;
+  line-height: 1.56;
+  color: var(--text);
+  transition: transform 0.2s ease, background-color 0.2s ease;
+}
+
+.eo-impact-item:nth-child(2) { border-left-color: #1b9e77; }
+.eo-impact-item:nth-child(3) { border-left-color: #1f78b4; }
+.eo-impact-item:nth-child(4) { border-left-color: #d9a015; }
+
+.eo-impact-item:hover {
+  transform: translateX(3px);
+  background: #FFFFFF;
+}
+
+/* =========================================================
+   Radio Pills, Buttons, Progress Bar, Expander & Tables
+   ========================================================= */
+div[role="radiogroup"] {
+  gap: 0.45rem !important;
+}
+
+div[role="radiogroup"] label {
+  background: var(--bg-paper);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.28rem 0.8rem !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.78rem !important;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+div[role="radiogroup"] label:hover {
+  transform: translateY(-1px);
+  border-color: var(--primary);
+  box-shadow: 0 3px 10px rgba(31, 42, 55, 0.06);
+}
+
+button[kind="primary"], button[kind="secondary"] {
+  border-radius: 12px !important;
+  font-family: var(--font-heading) !important;
+  font-weight: 600 !important;
+  transition: transform 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+button[kind="primary"]:hover, button[kind="secondary"]:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(31, 42, 55, 0.10) !important;
+}
+
+div[data-testid="stProgress"] > div > div {
+  background-color: var(--tint-sage) !important;
+  border-radius: 999px !important;
+}
+
+div[data-testid="stProgress"] > div > div > div {
+  background: linear-gradient(90deg, var(--primary), var(--secondary)) !important;
+  border-radius: 999px !important;
+}
+
+[data-testid="stDataFrame"] {
+  border: 1px solid var(--border) !important;
+  border-radius: 12px !important;
+  overflow: hidden !important;
+}
+
+details[data-testid="stExpander"] {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 4px 16px rgba(31, 42, 55, 0.04) !important;
+}
+
+/* =========================================================
+   Footer
+   ========================================================= */
+.eo-footer {
+  margin-top: 2.2rem;
+  padding-top: 1.15rem;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.eo-footer-brand {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.eo-footer-mono {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+/* =========================================================
+   Responsive Breakpoints
+   ========================================================= */
+@media (max-width: 1024px) {
+  .eo-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .eo-cat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .eo-val-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .block-container {
+    padding-left: 1rem !important;
+    padding-right: 1rem !important;
+  }
+  .eo-hero {
+    padding: 1.35rem 1.25rem 1.2rem 1.25rem;
+  }
+  .eo-kpi-grid,
+  .eo-cat-grid,
+  .eo-val-grid {
+    grid-template-columns: 1fr;
+  }
+  div[data-baseweb="tab-list"] {
+    border-radius: 16px;
+    width: 100%;
+  }
+  div[data-baseweb="tab-list"] button[data-baseweb="tab"] {
+    padding: 0.4rem 0.78rem !important;
+    font-size: 0.82rem !important;
+  }
+  .eo-footer {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* =========================================================
+   Respect Reduced Motion Preferences
+   ========================================================= */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .eo-count-int {
+    --eo-num: var(--eo-target) !important;
+  }
+}
