@@ -6,3 +6,5 @@ streamlit-image-comparison
 folium
 streamlit-folium
 pyproj
+sqlalchemy
+psycopg2-binary
