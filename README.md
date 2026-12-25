@@ -11,7 +11,7 @@ Detect and measure land transformation from free Sentinel-2 imagery.
   <img src="https://img.shields.io/badge/License-MIT-green">
 </p>
 
-[![Open the live app](docs/hero.png)](https://YOUR-APP.streamlit.app)
+[![Open the live app](docs/hero.png)](https://sibt-land-change.streamlit.app/)
 
 ## 📑 Contents
 [Problem](#-problem) · [Features](#-features) · [How it works](#-how-it-works) · [Results](#-results) · [Screenshots](#-screenshots) · [Project structure](#-project-structure) · [Run locally](#-run-locally) · [Limitations](#-limitations) · [Roadmap](#-roadmap)
