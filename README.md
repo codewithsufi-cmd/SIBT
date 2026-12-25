@@ -1,75 +1,90 @@
-# SIBT — Satellite Image-Based Land Transformation Detection
+<h1 align="center">🛰️ SIBT: Satellite Land Change Explorer</h1>
 
-A lightweight, reproducible system for detecting ~5×5 km land-cover transformations and producing indicative environmental impact summaries from Sentinel-2 L2A imagery.
+<p align="center">
+Detect and measure land transformation from free Sentinel-2 imagery.
+</p>
 
-- **Offline Pipeline (`pipeline/`)**: fetches least-cloudy Sentinel-2 L2A scenes from Microsoft Planetary Computer, applies SCL cloud masking, aligns both dates to a common 10 m UTM grid, checks/corrects sub-pixel shifts with OpenCV phase correlation, computes NDVI/MNDWI/NDBI, runs rule-based classification & 0.5 ha minimum-area change filtering, writes PNG overlays + `bounds.json` to `outputs/<region>/`, persists metadata/stats to SQLite (`data/landchange.db` via SQLAlchemy), and generates 60 stratified random validation points (`data/validation_points.csv`).
-- **Interactive App (`app.py`)**: Streamlit dashboard that **only reads precomputed files** (`outputs/`, `data/landchange.db`).
+<p align="center">
+  <a href="https://YOUR-APP.streamlit.app"><img src="https://img.shields.io/badge/Live%20Demo-Streamlit-FF4B4B?logo=streamlit&logoColor=white"></a>
+  <img src="https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white">
+  <img src="https://img.shields.io/badge/Data-Sentinel--2-2DD4BF">
+  <img src="https://img.shields.io/badge/License-MIT-green">
+</p>
+
+[![Open the live app](docs/hero.png)](https://YOUR-APP.streamlit.app)
+
+## 📑 Contents
+[Problem](#-problem) · [Features](#-features) · [How it works](#-how-it-works) · [Results](#-results) · [Screenshots](#-screenshots) · [Project structure](#-project-structure) · [Run locally](#-run-locally) · [Limitations](#-limitations) · [Roadmap](#-roadmap)
+
+## 🎯 Problem
+Researchers and local authorities need to monitor urban growth, deforestation and water-body change. This project compares satellite images from two dates, categorises the changes and measures them in hectares.
+
+## ✨ Features
+- Multi-date Sentinel-2 comparison for 2 regions
+- Detects vegetation loss/gain, urban expansion, agricultural change and water change
+- Area estimates in hectares and football fields
+- Before/after slider, region and date selectors, category toggles
+- Draw a circle, square or polygon to analyse any area
+- Validated against manually labelled points
+
+## ⚙️ How it works
+```mermaid
+flowchart LR
+    A[Sentinel-2 imagery] --> B[Cloud mask and grid alignment]
+    B --> C[Index computation: NDVI, MNDWI, NDBI]
+    C --> D[Land-cover classes per date]
+    D --> E[Change detection and noise filter]
+    E --> F[Area in hectares]
+    F --> G[(SQLite database)]
+    G --> H[Streamlit dashboard]
+    E --> I[Validation vs manual labels]
+```
+
+## 📊 Results
+| Region | Dates | Total change (ha) |
+|---|---|---|
+| Greater Noida West | 30 Apr 2019 vs 8 Apr 2024 | XX |
+| Region 2 | XX | XX |
+
+**Validation (60 manually labelled points):** Accuracy XX% · Kappa X.XX · F1 X.XX
+
 ## 📸 Screenshots
+<p>
+  <img src="docs/map.png" width="49%" alt="Draw tool">
+  <img src="docs/validation.png" width="49%" alt="Validation">
+</p>
 
-### Before/after comparison
-![Hero screen](docs/hero.png)
-
-### Draw-and-analyse tool
-![Draw tool](docs/map.png)
-
-### Validation results
-![Validation](docs/validation.png)
-
-## Repository Layout
-
+## 🗂️ Project structure
 ```text
-config/regions.yaml          # AOIs, date ranges, classification & filter thresholds
-pipeline/
-  db.py                      # SQLAlchemy schema for data/landchange.db
-  run_pipeline.py            # Offline Sentinel-2 processing pipeline
-  validate.py                # Computes accuracy metrics from labelled CSV
-app.py                       # Lightweight Streamlit app (reads precomputed outputs only)
-data/
-  landchange.db              # Precomputed SQLite DB (committed for Streamlit Cloud)
-  validation_points.csv      # 60 stratified random points (true_label left blank for QA)
-outputs/<region>/            # before_rgb.png, after_rgb.png, change.png, mask_*.png, bounds.json
-requirements.txt             # Light dependencies for Streamlit app only
-requirements-pipeline.txt    # Heavy geospatial dependencies for offline pipeline
-DATASET_LIMITATIONS.md       # Honest technical & data limitations
+SIBT/
+├── app.py                  # Streamlit dashboard
+├── area_analysis.py        # draw-and-analyse logic
+├── icons.py, styles.css    # UI
+├── pipeline/               # offline processing and validation
+├── config/regions.yaml     # regions and dates
+├── data/landchange.db      # SQLite results
+├── outputs/                # overlays and masks
+├── docs/                   # screenshots
+└── DATASET_LIMITATIONS.md
 ```
 
-## How to Run
-
-### 1. Run the Offline Pipeline (Python 3.11 recommended)
-
+## 🚀 Run locally
 ```bash
-pip install -r requirements-pipeline.txt
-python -m pipeline.run_pipeline
-```
-
-To test a single region first:
-
-```bash
-python -m pipeline.run_pipeline --region noida_expansion
-```
-
-### 2. Run Validation (After Manual Labelling)
-
-Open `data/validation_points.csv`, fill the `true_label` column for the 60 stratified random points (using high-resolution reference imagery), then run:
-
-```bash
-python -m pipeline.validate
-```
-
-This computes the confusion matrix, overall accuracy, macro precision, macro recall, macro F1, and Cohen's kappa, and saves them to `data/landchange.db` and `outputs/`.
-
-### 3. Run the Streamlit App Locally
-
-```bash
+git clone https://github.com/codewithsufi-cmd/SIBT.git
+cd SIBT
 pip install -r requirements.txt
 streamlit run app.py
 ```
 
-## How to Deploy on Streamlit Community Cloud
+## ⚠️ Limitations
+See [DATASET_LIMITATIONS.md](DATASET_LIMITATIONS.md). Main points: 10 m resolution, season differences between dates, rule-based classes and a small validation sample.
 
-1. Push this repository (including `outputs/`, `data/landchange.db`, and `requirements.txt`) to GitHub.
-2. Go to [share.streamlit.io](https://share.streamlit.io) and create a new app pointing to:
-   - **Repository:** `codewithsufi-cmd/SIBT`
-   - **Branch:** `main`
-   - **Main file path:** `app.py`
-3. Streamlit Cloud automatically installs only `requirements.txt` (lightweight app dependencies; no GDAL/Rasterio build required).
+## 🗺️ Roadmap
+- [x] Multi-date change detection
+- [x] Interactive dashboard and draw tool
+- [x] Manual validation
+- [ ] Hosted database (Supabase)
+- [ ] More regions and time-series view
+
+## 👤 Author
+Sufiyan · Built for IGNITE 2K26 · [GitHub](https://github.com/codewithsufi-cmd)
