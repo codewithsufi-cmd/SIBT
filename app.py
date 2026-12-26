@@ -8,10 +8,15 @@ import base64
 import html
 import io
 import json
+import os
 import sqlite3
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Tuple
+
+import sqlalchemy
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import Engine
 
 import altair as alt
 import folium
@@ -94,14 +99,68 @@ def inject_styles():
 # --- Cached data loaders ---
 
 
+@st.cache_resource
+def get_sql_engine() -> Engine:
+    """Return a SQLAlchemy engine using st.secrets or environment variable, falling back to SQLite."""
+    db_url = None
+    try:
+        if "DATABASE_URL" in st.secrets:
+            db_url = st.secrets["DATABASE_URL"]
+    except Exception:
+        pass
+
+    if not db_url:
+        db_url = os.environ.get("DATABASE_URL")
+
+    if db_url:
+        try:
+            engine = create_engine(db_url, pool_pre_ping=True)
+            # Test connection
+            with engine.connect() as conn:
+                conn.execute(text("SELECT 1"))
+            return engine
+        except Exception:
+            pass
+
+    # Fallback to local SQLite
+    return create_engine(f"sqlite:///{DB_PATH}", echo=False)
+
+
 def query_db(sql: str, params: Tuple = ()) -> pd.DataFrame:
-    if not DB_PATH.exists():
+    engine = get_sql_engine()
+    # Convert sqlite parameter placeholders (?) to SQLAlchemy style if using postgres (%s or :)
+    # Actually, pandas read_sql handles basic sqlite parameters well, but for Postgres we should use text()
+    # Let's inspect the engine dialect
+    is_sqlite = engine.dialect.name == "sqlite"
+
+    try:
+        with engine.connect() as conn:
+            if is_sqlite:
+                return pd.read_sql_query(sql, conn, params=params)
+            else:
+                # For PostgreSQL, replace ? with %s if any parameters exist
+                if params:
+                    # Replace ? with %s or positional parameters
+                    # A robust way with SQLAlchemy text():
+                    # If params is a tuple, convert ? to :p0, :p1, etc.
+                    sql_converted = sql
+                    param_dict = {}
+                    for i, val in enumerate(params):
+                        placeholder = f":p{i}"
+                        sql_converted = sql_converted.replace("?", placeholder, 1)
+                        param_dict[f"p{i}"] = val
+                    return pd.read_sql_query(text(sql_converted), conn, params=param_dict)
+                else:
+                    return pd.read_sql_query(text(sql), conn)
+    except Exception as exc:
+        # If Postgres fails, fallback to SQLite if not already on SQLite
+        if not is_sqlite and DB_PATH.exists():
+            with sqlite3.connect(DB_PATH) as fallback_conn:
+                return pd.read_sql_query(sql, fallback_conn, params=params)
         return pd.DataFrame()
-    with sqlite3.connect(DB_PATH) as conn:
-        return pd.read_sql_query(sql, conn, params=params)
 
 
-@st.cache_data
+@st.cache_data(ttl=600)
 def load_regions() -> pd.DataFrame:
     return query_db("SELECT * FROM regions ORDER BY region")
 
@@ -128,7 +187,7 @@ def load_image_data_uri(path_str: str) -> str:
     return f"data:image/png;base64,{base64.b64encode(raw).decode('ascii')}"
 
 
-@st.cache_data
+@st.cache_data(ttl=600)
 def load_scenes(region: str) -> pd.DataFrame:
     return query_db(
         "SELECT period, acquisition_date, scene_id, cloud_cover_pct, aoi_valid_pct, "
@@ -137,7 +196,7 @@ def load_scenes(region: str) -> pd.DataFrame:
     )
 
 
-@st.cache_data
+@st.cache_data(ttl=600)
 def load_change_stats(region: str) -> pd.DataFrame:
     return query_db(
         'SELECT "class" AS category, hectares, percent FROM change_stats WHERE region = ?',
@@ -145,12 +204,12 @@ def load_change_stats(region: str) -> pd.DataFrame:
     )
 
 
-@st.cache_data
+@st.cache_data(ttl=600)
 def load_validation_metrics() -> pd.DataFrame:
     return query_db("SELECT region, metric, value FROM validation ORDER BY region, metric")
 
 
-@st.cache_data
+@st.cache_data(ttl=600)
 def load_validation_samples(region: str = None) -> pd.DataFrame:
     if region:
         return query_db(

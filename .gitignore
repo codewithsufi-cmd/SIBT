@@ -237,3 +237,4 @@ data/raw/
 .idea/
 .claude/
 .agents/
+.streamlit/secrets.toml
